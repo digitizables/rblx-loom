@@ -5,6 +5,12 @@
     <img alt="RblxLoom" src="assets/rblxloom-logo-light.svg" height="64">
   </picture>
 </p>
+<p align="center">
+  <img alt="Pre-Edit Dependency Gate" src="assets/tag-dependency-gate.svg" height="28">
+  <img alt="0-LLM HTN Replay" src="assets/tag-htn-replay.svg" height="28">
+  <img alt="Checkpoint Rollback" src="assets/tag-checkpoint-rollback.svg" height="28">
+  <img alt="World-to-HUD Audits" src="assets/tag-world-hud.svg" height="28">
+</p>
 
 ---
 
