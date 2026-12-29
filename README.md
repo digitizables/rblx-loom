@@ -1,6 +1,14 @@
-# rbx-loom
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/rbx-loom-logo.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/rbx-loom-logo-light.svg">
+    <img alt="rbx-loom" src="assets/rbx-loom-logo-light.svg" height="64">
+  </picture>
+</p>
 
-A dependency-wired, HTN-compiled, rollback-guarded engineering and verification engine for Roblox Studio—usable standalone from the CLI/Python and optionally connected to [`rbx-mcp-server`](../rbx-mcp-server) (via `RobloxStudio.connect()` or the `rbx_mcp_server.plugins` entry point).
+---
+
+A dependency-wired, HTN-compiled, rollback-guarded engineering and verification engine for Roblox Studio—usable standalone from the CLI/Python and optionally connected to [`rbx-mcp-server`](https://github.com/digitizables/rbx-mcp-server) (via `RobloxStudio.connect()` or the `rbx_mcp_server.plugins` entry point).
 
 See [docs/RFC-0001-architecture.md](docs/RFC-0001-architecture.md) for the full design and empirical research foundations.
 
