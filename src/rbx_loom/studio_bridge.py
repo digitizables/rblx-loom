@@ -7,9 +7,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from rbx_loom.balancer import BalanceParam, BalanceSweeper, SweepReport
 from rbx_loom.checkpoints import Checkpoint, CheckpointStore
 from rbx_loom.compiler import CompiledHTN
-from rbx_loom.evidence import StateViewEvidence, extract_keyframes
+from rbx_loom.evidence import StateViewEvidence
+from rbx_loom.keyframes import RankerFn, triage_video
 from rbx_loom.snapshots import (
     capture_subtree_luau,
     diff_subtrees,
@@ -155,6 +157,8 @@ def verify_checkpoint(
     project_dir: Path | None = None,
     studio_hashes: dict[str, str] | None = None,
     seconds: float = 1.0,
+    frame_ranker: RankerFn | None = None,
+    bug_category: str = "general",
 ) -> tuple[Checkpoint, StateViewEvidence]:
     """Execute a checkpoint's compiled HTN against Studio, record StateViewEvidence, and update DAG."""
     if not checkpoint.htn_path:
@@ -185,10 +189,21 @@ def verify_checkpoint(
     )
 
     keyframes: list[str] = []
+    top_bug_frame: str | None = None
+    frame_note = ""
     video = res.get("video")
     if not passed and isinstance(video, dict) and video.get("video_path"):
         kf_dir = store.state_path.parent / "keyframes" / checkpoint.id
-        keyframes = [str(p) for p in extract_keyframes(Path(str(video["video_path"])), kf_dir)]
+        triage = triage_video(
+            Path(str(video["video_path"])),
+            err or checkpoint.description,
+            kf_dir,
+            category=bug_category,
+            ranker=frame_ranker,
+        )
+        keyframes = triage.extracted_frames
+        top_bug_frame = triage.top_frame
+        frame_note = triage.reliability_note
 
     shots = list(res.get("screenshots") or [])
     ev = StateViewEvidence(
@@ -197,6 +212,8 @@ def verify_checkpoint(
         before_image=before_shots[0] if before_shots else None,
         after_image=shots[-1] if shots else None,
         keyframe_images=keyframes,
+        top_bug_frame=top_bug_frame,
+        frame_ranking_note=frame_note,
         probes=list(res.get("probes") or []),
         console_errors=list(res.get("errors") or []),
         note=err or f"Passed {len(htn.playtest_steps)} HTN steps.",
@@ -252,6 +269,45 @@ def run_trial_on_studio(
     )
     store.save()
     return {**outcome, "evidence_count": len(evidence_list)}
+
+
+def run_luau_balance_sweep(
+    agent: Any,
+    params: list[BalanceParam],
+    sim_luau: str,
+    *,
+    name: str = "luau_rule_balance",
+    budget: int = 12,
+    replicates: int = 2,
+    heldout_seeds: int = 4,
+) -> SweepReport:
+    """Run a bounded RuleSmith-style parameter sweep against a deterministic Luau simulator in Edit VM.
+
+    ``sim_luau`` must define a function ``simulate(params, seed)`` returning a table containing
+    numeric ``score`` (and optional extra numeric metrics).
+    """
+
+    def _eval(candidate: dict[str, float | int], seed: int) -> dict[str, float]:
+        code = (
+            "local HttpService = game:GetService('HttpService')\n"
+            f"local PARAMS = HttpService:JSONDecode({json.dumps(json.dumps(candidate))})\n"
+            f"local SEED = {int(seed)}\n"
+            f"{sim_luau}\n"
+            "local res = simulate(PARAMS, SEED)\n"
+            "return HttpService:JSONEncode(res)\n"
+        )
+        raw = agent.luau.run_json(code, datamodel="Edit", allow_unyielding=True)
+        if not isinstance(raw, dict) or "score" not in raw:
+            raise RuntimeError(f"Luau balance evaluator did not return a score table: {raw!r}")
+        return {str(k): float(v) for k, v in raw.items() if isinstance(v, (int, float))}
+
+    sweeper = BalanceSweeper(params, name=name)
+    return sweeper.run(
+        _eval,
+        budget=budget,
+        initial_replicates=replicates,
+        heldout_seeds=heldout_seeds,
+    )
 
 
 def load_htn(path: Path) -> CompiledHTN:

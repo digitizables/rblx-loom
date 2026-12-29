@@ -7,8 +7,15 @@ from pathlib import Path
 from typing import Any
 
 from rbx_loom import __version__
+from rbx_loom.balancer import (
+    BalanceParam,
+    BalanceSweeper,
+    build_offline_spec_evaluator,
+    load_balance_spec,
+)
 from rbx_loom.checkpoints import CheckpointStore
 from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
+from rbx_loom.keyframes import OpenAICompatibleVLMRanker, triage_video
 from rbx_loom.snapshots import diff_subtrees, load_snapshot
 from rbx_loom.wiring import PreEditGate, scan_luau_dir
 
@@ -25,7 +32,15 @@ class LoomPlugin:
                 "Dependency-wired pre-edit context/gates, HTN trace compilation, "
                 "subtree diffs, and checkpoint verification."
             ),
-            capabilities=("loom.wiring", "loom.gate", "loom.compile", "loom.checkpoints", "loom.snapshots"),
+            capabilities=(
+                "loom.wiring",
+                "loom.gate",
+                "loom.compile",
+                "loom.checkpoints",
+                "loom.snapshots",
+                "loom.triage",
+                "loom.balance",
+            ),
             commands=(
                 CommandSpec(
                     name="scan",
@@ -101,6 +116,37 @@ class LoomPlugin:
                         ),
                     ),
                 ),
+                CommandSpec(
+                    name="triage_video",
+                    summary="Extract keyframes and rank candidate bug frames for a QA video.",
+                    mutates_place=False,
+                    parameters=(
+                        ParameterSpec("video_file", "string", "Path to gameplay MP4 clip.", required=True),
+                        ParameterSpec(
+                            "bug", "string", "Failure/bug description to rank against.", required=True
+                        ),
+                        ParameterSpec(
+                            "out_dir", "string", "Directory for extracted keyframes.", required=True
+                        ),
+                        ParameterSpec(
+                            "category",
+                            "string",
+                            "lighting_shadow | physics_collision | ui_hud | animation_vfx | general",
+                            required=False,
+                        ),
+                    ),
+                ),
+                CommandSpec(
+                    name="balance_sweep",
+                    summary="Run a bounded RuleSmith-style parameter sweep on an isolated balance spec.",
+                    mutates_place=False,
+                    parameters=(
+                        ParameterSpec("spec_file", "string", "Path to JSON balance spec.", required=True),
+                        ParameterSpec(
+                            "budget", "integer", "Candidate evaluation budget (default 12).", required=False
+                        ),
+                    ),
+                ),
             ),
         )
 
@@ -159,6 +205,41 @@ class LoomPlugin:
                     results.append({"id": updated.id, "status": updated.status, "note": ev.note})
             store.save()
             return {"verified": results}
+        if command == "triage_video":
+            import os
+
+            ranker = (
+                OpenAICompatibleVLMRanker() if os.environ.get("OPENAI_API_KEY") else None
+            )
+            triage = triage_video(
+                Path(str(params["video_file"])),
+                str(params["bug"]),
+                Path(str(params["out_dir"])),
+                category=str(params.get("category") or "general"),
+                ranker=ranker,
+            )
+            return triage.to_dict()
+        if command == "balance_sweep":
+            spec = load_balance_spec(Path(str(params["spec_file"])))
+            b_params = [BalanceParam.from_dict(row) for row in (spec.get("params") or [])]
+            budget = int(params.get("budget") or 12)
+            if spec.get("sim_luau"):
+                from rbx_loom.studio_bridge import connect_studio, run_luau_balance_sweep
+
+                with connect_studio() as agent:
+                    report = run_luau_balance_sweep(
+                        agent,
+                        b_params,
+                        str(spec["sim_luau"]),
+                        name=str(spec.get("name") or "luau_rule_balance"),
+                        budget=budget,
+                    )
+            else:
+                evaluator = build_offline_spec_evaluator(spec)
+                report = BalanceSweeper(
+                    b_params, name=str(spec.get("name") or "rule_balance")
+                ).run(evaluator, budget=budget)
+            return report.to_dict()
         raise ValueError(f"Unknown loom plugin command: {command!r}")
 
 

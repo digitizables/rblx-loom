@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from rbx_loom import __version__
 from rbx_loom.__main__ import main
 from rbx_loom.checkpoints import Checkpoint, CheckpointStore
 from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
@@ -324,7 +325,7 @@ class ObserverAndBridgeTests(unittest.TestCase):
                 manifest = PLUGIN.manifest()
             except ImportError:
                 return
-            self.assertEqual(manifest.version, "0.2.0")
+            self.assertEqual(manifest.version, __version__)
             gate_out = PLUGIN.invoke(
                 "gate",
                 {"project_dir": str(root), "target": "A", "observed_csv": "A.luau,B.luau"},

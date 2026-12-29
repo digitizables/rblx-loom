@@ -73,8 +73,8 @@ Directly implements *CEGame-Bench*'s GCB verification lifecycle[2]:
 ## 4. Phased Milestones
 
 - **v0.1:** Offline & Studio-ready `wiring`, `compiler`, `checkpoints`, `evidence`, `studio_bridge`, `plugin`, CLI, and unit tests.
-- **v0.2 (current):** Loop-1 black-box runtime observer (`rbx_loom.observer` + UI overlap checks), live Studio subtree snapshots/semantic diffs/rollback (`rbx_loom.snapshots` + `studio_bridge`), `PreEditGate`, live Studio script scanning (`scan_live_project`), and `verify_checkpoint` / `run_trial_on_studio` orchestration.
-- **v0.3:** Optional VLM keyframe ranker integration for `video_capture` failures and isolated deterministic `ModuleScript` balance sweeps (strictly bounded per [13]).
+- **v0.2:** Loop-1 black-box runtime observer (`rbx_loom.observer` + UI overlap checks), live Studio subtree snapshots/semantic diffs/rollback (`rbx_loom.snapshots` + `studio_bridge`), `PreEditGate`, live Studio script scanning (`scan_live_project`), and `verify_checkpoint` / `run_trial_on_studio` orchestration.
+- **v0.3 (current):** FFmpeg scene-change/I-frame extraction + pluggable OpenAI-compatible VLM bug-frame ranker (`rbx_loom.keyframes` with `arXiv:2508.04895v1` category reliability caveats), and bounded deterministic rule-parameter sweeps (`rbx_loom.balancer` + `run_luau_balance_sweep`, strictly scoped per [13]).
 
 ## Sources
 

@@ -5,13 +5,21 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import os
 import sys
 from pathlib import Path
 
 from rbx_loom import __version__
+from rbx_loom.balancer import (
+    BalanceParam,
+    BalanceSweeper,
+    build_offline_spec_evaluator,
+    load_balance_spec,
+)
 from rbx_loom.checkpoints import CheckpointStore
 from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
 from rbx_loom.evidence import render_html_report
+from rbx_loom.keyframes import OpenAICompatibleVLMRanker, triage_video
 from rbx_loom.snapshots import diff_subtrees, load_snapshot, save_snapshot
 from rbx_loom.wiring import PreEditGate, scan_luau_dir
 
@@ -76,6 +84,28 @@ def main(argv: list[str] | None = None) -> int:
     p_rep.add_argument("--project", help="Optional project directory to include wiring mismatches.")
     p_rep.add_argument("--out", default=".rbx-loom/report.html", help="Output HTML path.")
     p_rep.add_argument("--title", default="RbxLoom Verification Report")
+
+    p_tri = sub.add_parser("triage", help="Extract keyframes from a QA video and rank candidate bug frames.")
+    p_tri.add_argument("--video", required=True, help="Gameplay video path.")
+    p_tri.add_argument("--bug", required=True, help="Failure or bug description.")
+    p_tri.add_argument("--out-dir", default=".rbx-loom/triage", help="Keyframe output directory.")
+    p_tri.add_argument(
+        "--category",
+        default="general",
+        choices=["lighting_shadow", "physics_collision", "ui_hud", "animation_vfx", "general"],
+    )
+    p_tri.add_argument("--vlm-url", help="Optional OpenAI-compatible VLM base URL.")
+    p_tri.add_argument(
+        "--vlm-model", default="gpt-4o-mini", help="VLM model name when OPENAI_API_KEY is set."
+    )
+
+    p_bal = sub.add_parser("balance", help="Run a bounded RuleSmith-style parameter balance sweep.")
+    p_bal.add_argument("--spec", required=True, help="Path to JSON balance spec.")
+    p_bal.add_argument("--budget", type=int, default=12, help="Candidate evaluation budget.")
+    p_bal.add_argument("--replicates", type=int, default=2, help="Initial replicates per candidate.")
+    p_bal.add_argument("--heldout-seeds", type=int, default=4, help="Held-out verification seeds.")
+    p_bal.add_argument("--out", help="Optional output JSON report path.")
+    p_bal.add_argument("--studio-name", help="Optional Studio window filter when spec uses sim_luau.")
 
     args = parser.parse_args(argv)
 
@@ -183,6 +213,54 @@ def main(argv: list[str] | None = None) -> int:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(html_text, encoding="utf-8")
         print(json.dumps({"report": str(out_path)}, indent=2))
+        return 0
+
+    if args.command == "triage":
+        ranker = (
+            OpenAICompatibleVLMRanker(base_url=args.vlm_url, model=args.vlm_model)
+            if (args.vlm_url or os.environ.get("OPENAI_API_KEY"))
+            else None
+        )
+        triage = triage_video(
+            Path(args.video),
+            args.bug,
+            Path(args.out_dir),
+            category=args.category,
+            ranker=ranker,
+        )
+        print(json.dumps(triage.to_dict(), indent=2))
+        return 0
+
+    if args.command == "balance":
+        spec = load_balance_spec(Path(args.spec))
+        b_params = [BalanceParam.from_dict(row) for row in (spec.get("params") or [])]
+        if spec.get("sim_luau"):
+            from rbx_loom.studio_bridge import connect_studio, run_luau_balance_sweep
+
+            with connect_studio(name_contains=args.studio_name) as agent:
+                sweep = run_luau_balance_sweep(
+                    agent,
+                    b_params,
+                    str(spec["sim_luau"]),
+                    name=str(spec.get("name") or "luau_rule_balance"),
+                    budget=args.budget,
+                    replicates=args.replicates,
+                    heldout_seeds=args.heldout_seeds,
+                )
+        else:
+            evaluator = build_offline_spec_evaluator(spec)
+            sweep = BalanceSweeper(b_params, name=str(spec.get("name") or "rule_balance")).run(
+                evaluator,
+                budget=args.budget,
+                initial_replicates=args.replicates,
+                heldout_seeds=args.heldout_seeds,
+            )
+        payload = sweep.to_dict()
+        if args.out:
+            out_file = Path(args.out)
+            out_file.parent.mkdir(parents=True, exist_ok=True)
+            out_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        print(json.dumps(payload, indent=2))
         return 0
 
     return 1

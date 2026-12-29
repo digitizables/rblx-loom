@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import html
-import shutil
-import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from rbx_loom.keyframes import extract_bug_keyframes
 
 
 @dataclass
@@ -17,6 +17,8 @@ class StateViewEvidence:
     before_image: str | None = None
     after_image: str | None = None
     keyframe_images: list[str] = field(default_factory=list)
+    top_bug_frame: str | None = None
+    frame_ranking_note: str = ""
     probes: list[dict[str, Any]] = field(default_factory=list)
     console_errors: list[str] = field(default_factory=list)
     ui_warnings: list[str] = field(default_factory=list)
@@ -31,28 +33,7 @@ def extract_keyframes(
     max_frames: int = 8,
 ) -> list[Path]:
     """Extract representative keyframes from a video_capture clip using FFmpeg if installed."""
-    if not video_path.is_file():
-        return []
-    ffmpeg = shutil.which("ffmpeg")
-    if ffmpeg is None:
-        return []
-    output_dir.mkdir(parents=True, exist_ok=True)
-    pattern = str(output_dir / "keyframe_%03d.png")
-    cmd = [
-        ffmpeg,
-        "-y",
-        "-i",
-        str(video_path),
-        "-vf",
-        f"fps={fps}",
-        "-frames:v",
-        str(max_frames),
-        pattern,
-    ]
-    completed = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=60)
-    if completed.returncode != 0:
-        return []
-    return sorted(output_dir.glob("keyframe_*.png"))
+    return extract_bug_keyframes(video_path, output_dir, fps=fps, max_frames=max_frames)
 
 
 def render_html_report(
@@ -107,7 +88,14 @@ def render_html_report(
         f"<div class='card'><h3>{html.escape(ev.checkpoint_id)} — "
         f"{'PASS' if ev.passed else 'FAIL'}</h3>"
         f"<p>{html.escape(ev.note)}</p>"
-        f"<p>Errors: {len(ev.console_errors)} | UI warnings: {len(ev.ui_warnings)}</p></div>"
+        + (
+            f"<p>Top bug frame: <code>{html.escape(ev.top_bug_frame)}</code>"
+            + (f" ({html.escape(ev.frame_ranking_note)})" if ev.frame_ranking_note else "")
+            + "</p>"
+            if ev.top_bug_frame
+            else ""
+        )
+        + f"<p>Errors: {len(ev.console_errors)} | UI warnings: {len(ev.ui_warnings)}</p></div>"
         for ev in evidence
     )
 
