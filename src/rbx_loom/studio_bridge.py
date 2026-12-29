@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -21,16 +22,33 @@ from rbx_loom.snapshots import (
 from rbx_loom.wiring import WiringGraph, analyze_source, scan_luau_dir
 
 
-def connect_studio(*, name_contains: str | None = None) -> Any:
-    """Connect to an open Roblox Studio window via rbx-mcp-server."""
+def connect_studio(*, name_contains: str | None = None, wait_seconds: float = 8.0) -> Any:
+    """Connect to an open Roblox Studio window via rbx-mcp-server, waiting briefly for IPC attach."""
     try:
         from rbx_mcp_server import RobloxStudio
+        from rbx_mcp_server.errors import NoStudioError
     except ImportError as exc:
         raise RuntimeError(
             "rbx-mcp-server is not installed. Install it (`pip install -e ../rbx-mcp-server`) "
             "to run live Studio operations."
         ) from exc
-    return RobloxStudio.connect(name_contains=name_contains)
+
+    agent = RobloxStudio.connect(name_contains=name_contains, auto_select=False)
+    if agent.session.studio_id is not None:
+        return agent
+    deadline = time.monotonic() + max(0.0, wait_seconds)
+    while True:
+        try:
+            agent.select(name_contains=name_contains)
+            return agent
+        except NoStudioError:
+            if time.monotonic() >= deadline:
+                agent.close()
+                raise
+            time.sleep(0.4)
+        except Exception:
+            agent.close()
+            raise
 
 
 def studio_wiring_symbols(agent: Any) -> tuple[set[str], set[str]]:

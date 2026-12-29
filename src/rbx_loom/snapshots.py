@@ -37,6 +37,15 @@ local function encodeVal(v)
     if t == "Vector3" then
         return {{ type = "Vector3", x = round4(v.X), y = round4(v.Y), z = round4(v.Z) }}
     elseif t == "Color3" then
+        if v.R >= 0 and v.R <= 1 and v.G >= 0 and v.G <= 1 and v.B >= 0 and v.B <= 1 then
+            return {{
+                type = "Color3",
+                r = math.round(v.R * 255),
+                g = math.round(v.G * 255),
+                b = math.round(v.B * 255),
+                scale = "rgb",
+            }}
+        end
         return {{ type = "Color3", r = round4(v.R), g = round4(v.G), b = round4(v.B), scale = "unit" }}
     elseif t == "UDim2" then
         return {{

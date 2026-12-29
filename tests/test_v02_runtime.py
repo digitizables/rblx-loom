@@ -122,7 +122,9 @@ class ObserverAndBridgeTests(unittest.TestCase):
         self.assertEqual(session.screenshots, ["shot1.png"])
 
     def test_snapshot_diff_restore_and_live_trial_rollback(self) -> None:
-        self.assertIn("HttpService:JSONEncode", capture_subtree_luau("Workspace.Shop"))
+        luau = capture_subtree_luau("Workspace.Shop")
+        self.assertIn("HttpService:JSONEncode", luau)
+        self.assertIn('scale = "rgb"', luau)
         before = {
             "root": "Workspace.Shop",
             "specs": [
