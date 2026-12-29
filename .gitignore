@@ -5,6 +5,7 @@ __pycache__/
 dist/
 build/
 .rbx-loom/
+.rbx-mcp-server/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
