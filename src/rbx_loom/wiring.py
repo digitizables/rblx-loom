@@ -178,6 +178,39 @@ class WiringGraph:
         }
 
 
+class PreEditGate:
+    """Tracks task-specific dependency observations prior to first mutation (OpenGameEval)."""
+
+    def __init__(self, graph: WiringGraph) -> None:
+        self.graph = graph
+        self.observed: set[str] = set()
+
+    def record_observed(self, paths: list[str] | set[str]) -> None:
+        for raw in paths:
+            resolved = _resolve_script_key(self.graph.scripts, str(raw))
+            self.observed.add(resolved or str(raw))
+
+    def required_dependencies(self, target: str) -> list[str]:
+        bundle = self.graph.dependency_bundle(target)
+        if not bundle["found"]:
+            return []
+        return [str(bundle["target"]), *[str(s) for s in bundle["related_scripts"]]]
+
+    def check(self, target: str) -> dict[str, Any]:
+        required = self.required_dependencies(target)
+        if not required:
+            return {"target": target, "found": False, "ready": False, "required": [], "missing": []}
+        missing = [dep for dep in required if dep not in self.observed]
+        return {
+            "target": required[0],
+            "found": True,
+            "ready": len(missing) == 0,
+            "required": required,
+            "observed": [dep for dep in required if dep in self.observed],
+            "missing": missing,
+        }
+
+
 def analyze_source(identifier: str, source: str, *, file_path: str | None = None) -> ScriptWiring:
     """Extract static dependencies and contract symbols from one Luau source string."""
     cleaned = _strip_comments(source)

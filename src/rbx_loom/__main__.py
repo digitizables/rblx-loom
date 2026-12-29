@@ -1,4 +1,4 @@
-"""Command line interface for rbx-loom."""
+"""Command line interface for RbxLoom (rbx-loom)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from rbx_loom import __version__
 from rbx_loom.checkpoints import CheckpointStore
 from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
 from rbx_loom.evidence import render_html_report
-from rbx_loom.wiring import scan_luau_dir
+from rbx_loom.snapshots import diff_subtrees, load_snapshot, save_snapshot
+from rbx_loom.wiring import PreEditGate, scan_luau_dir
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(
         prog="rbx-loom",
-        description="Dependency-wired, HTN-compiled, rollback-guarded engineering engine for Roblox Studio.",
+        description="RbxLoom: dependency-wired, HTN-compiled, rollback-guarded engine for Roblox Studio.",
     )
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -34,9 +35,32 @@ def main(argv: list[str] | None = None) -> int:
     p_ctx.add_argument("--project", default=".", help="Project directory to scan.")
     p_ctx.add_argument("--target", required=True, help="Target script path or name.")
 
+    p_gate = sub.add_parser("gate", help="Check pre-edit dependency coverage for a target script.")
+    p_gate.add_argument("--project", default=".", help="Project directory to scan.")
+    p_gate.add_argument("--target", required=True, help="Target script path or name.")
+    p_gate.add_argument("--observed", nargs="*", default=[], help="Script paths already observed.")
+
     p_comp = sub.add_parser("compile", help="Compile a Loop-1 discovery trace JSON into a deterministic HTN.")
     p_comp.add_argument("--trace", required=True, help="Input trace JSON file.")
     p_comp.add_argument("--out", help="Output compiled HTN JSON path.")
+
+    p_diff = sub.add_parser(
+        "diff", help="Compute semantic diff between two Studio subtree snapshot JSON files."
+    )
+    p_diff.add_argument("--before", required=True, help="Baseline snapshot JSON.")
+    p_diff.add_argument("--after", required=True, help="Updated snapshot JSON.")
+
+    p_snap = sub.add_parser("snapshot", help="Capture a live Studio subtree snapshot via rbx-mcp-server.")
+    p_snap.add_argument("--root", default="Workspace", help="Studio subtree root (e.g. Workspace.Shop).")
+    p_snap.add_argument("--out", required=True, help="Output snapshot JSON path.")
+    p_snap.add_argument("--studio-name", help="Optional Studio window name filter.")
+
+    p_run = sub.add_parser("run", help="Run ready or target compiled HTN checkpoints against live Studio.")
+    p_run.add_argument("--state", default=".rbx-loom/state.json", help="Checkpoint state file.")
+    p_run.add_argument("--project", help="Optional project directory.")
+    p_run.add_argument("--checkpoint", help="Optional single checkpoint ID to run.")
+    p_run.add_argument("--report-out", help="Optional HTML report output path.")
+    p_run.add_argument("--studio-name", help="Optional Studio window name filter.")
 
     p_stat = sub.add_parser("status", help="Show checkpoint DAG status and ready checks.")
     p_stat.add_argument("--state", default=".rbx-loom/state.json", help="Checkpoint state file.")
@@ -51,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rep.add_argument("--state", default=".rbx-loom/state.json", help="Checkpoint state file.")
     p_rep.add_argument("--project", help="Optional project directory to include wiring mismatches.")
     p_rep.add_argument("--out", default=".rbx-loom/report.html", help="Output HTML path.")
-    p_rep.add_argument("--title", default="rbx-loom Verification Report")
+    p_rep.add_argument("--title", default="RbxLoom Verification Report")
 
     args = parser.parse_args(argv)
 
@@ -65,6 +89,14 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(graph.dependency_bundle(args.target), indent=2))
         return 0
 
+    if args.command == "gate":
+        graph = scan_luau_dir(Path(args.project))
+        gate = PreEditGate(graph)
+        gate.record_observed(args.observed)
+        res = gate.check(args.target)
+        print(json.dumps(res, indent=2))
+        return 0 if res["ready"] else 1
+
     if args.command == "compile":
         payload = json.loads(Path(args.trace).read_text(encoding="utf-8"))
         htn = compile_trace_to_htn(DiscoveryTrace.from_dict(payload))
@@ -72,6 +104,54 @@ def main(argv: list[str] | None = None) -> int:
             htn.save(Path(args.out))
         print(json.dumps(htn.to_dict(), indent=2))
         return 0
+
+    if args.command == "diff":
+        before = load_snapshot(Path(args.before))
+        after = load_snapshot(Path(args.after))
+        print(json.dumps(diff_subtrees(before, after), indent=2))
+        return 0
+
+    if args.command == "snapshot":
+        from rbx_loom.studio_bridge import capture_subtree_snapshot, connect_studio
+
+        with connect_studio(name_contains=args.studio_name) as agent:
+            snap = capture_subtree_snapshot(agent, args.root)
+        out_path = Path(args.out)
+        save_snapshot(snap, out_path)
+        summary = {"root": snap.get("root"), "count": len(snap.get("specs") or []), "out": str(out_path)}
+        print(json.dumps(summary, indent=2))
+        return 0
+
+    if args.command == "run":
+        from rbx_loom.studio_bridge import connect_studio, verify_checkpoint
+
+        store = CheckpointStore(Path(args.state))
+        project_root = Path(args.project) if args.project else None
+        targets = [store.checkpoints[args.checkpoint]] if args.checkpoint else store.ready_checkpoints()
+        evidence_list = []
+        verified_summary: list[dict[str, str]] = []
+        with connect_studio(name_contains=args.studio_name) as agent:
+            for cp in targets:
+                if not cp.htn_path:
+                    continue
+                updated, ev = verify_checkpoint(agent, store, cp, project_dir=project_root)
+                evidence_list.append(ev)
+                verified_summary.append({"id": updated.id, "status": updated.status, "note": ev.note})
+        store.save()
+        if args.report_out:
+            mismatches = scan_luau_dir(project_root).find_contract_mismatches() if project_root else []
+            html_text = render_html_report(
+                title="RbxLoom Verification Report",
+                checkpoints=[cp.to_dict() for cp in store.checkpoints.values()],
+                mismatches=mismatches,
+                trials=[t.to_dict() for t in store.trials],
+                evidence=evidence_list,
+            )
+            r_path = Path(args.report_out)
+            r_path.parent.mkdir(parents=True, exist_ok=True)
+            r_path.write_text(html_text, encoding="utf-8")
+        print(json.dumps({"verified": verified_summary}, indent=2))
+        return 0 if all(item["status"] == "passing" for item in verified_summary) else 1
 
     if args.command == "status":
         store = CheckpointStore(Path(args.state))

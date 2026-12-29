@@ -12,12 +12,12 @@
 
 See [docs/RFC-0001-architecture.md](docs/RFC-0001-architecture.md) for the full design and empirical research foundations.
 
-## Core capabilities (v0.1)
+## Core capabilities (v0.2)
 
-- **Wiring & Pre-Edit Dependency Indexer (`rbx_loom.wiring`):** Scans `.luau` trees (and live Studio scripts/tags when connected) for `require()`, `RemoteEvent`/`RemoteFunction` traffic, `CollectionService` tags, and `Attribute` keys, builds per-target dependency bundles, and flags tag/attribute mismatches before playtesting.
-- **Two-Loop Discovery → HTN Compiler (`rbx_loom.compiler`):** Compiles unscripted runtime discovery traces into deterministic, zero-LLM `playtest(steps=...)` Hierarchical Task Network (HTN) sequences for repeatable regression runs.
-- **Checkpoint DAG, Selective Invalidation & Protected-Control Rollback (`rbx_loom.checkpoints`):** Content-hashes scripts and instance snapshots, selectively invalidates only affected checkpoints and transitive dependents on edit, and rolls back candidate repair trials if any protected check regresses.
-- **State–View Evidence & HTML Reports (`rbx_loom.evidence`):** Binds before/after screenshots, Server/Client state probes, and UI overlap checks, extracts failure keyframes via optional `ffmpeg` from `video_capture` recordings, and renders a self-contained HTML report.
+- **Wiring & Pre-Edit Dependency Gate (`rbx_loom.wiring`):** Scans `.luau` trees (and live Studio `LuaSourceContainer`s/tags/attributes via `scan_live_project`) for `require()`, `RemoteEvent`/`RemoteFunction` traffic, `CollectionService` tags, and `Attribute` keys, enforces `PreEditGate` dependency coverage before mutations, and flags tag/attribute mismatches before playtesting.
+- **Loop-1 Black-Box Runtime Observer & Loop-2 HTN Compiler (`rbx_loom.observer`, `rbx_loom.compiler`):** Observes only player-visible runtime state (`PlayerGui`, nearby `ProximityPrompt`s/`ClickDetector`s, `leaderstats`, and UI overlap/off-screen warnings—never server script source) and compiles successful discovery traces into deterministic, zero-LLM `playtest(steps=...)` HTNs.
+- **Live Studio Subtree Snapshot, Semantic Diff & Rollback (`rbx_loom.snapshots`, `rbx_loom.checkpoints`):** Captures `apply_instances`-compatible Studio subtree snapshots, computes semantic `+added/-removed/~modified` diffs, selectively invalidates affected checkpoints and transitive dependents, and rolls back both `.luau` files and live Studio subtrees if any protected check regresses.
+- **State–View Evidence & HTML Reports (`rbx_loom.evidence`, `rbx_loom.studio_bridge`):** Binds before/after screenshots, Server/Client state probes, and UI overlap warnings, extracts failure keyframes via optional `ffmpeg`, and renders a self-contained HTML report.
 
 ## Setup
 
@@ -35,7 +35,11 @@ python -m pip install -e ..\rbx-mcp-server -e ..\rbx-mcp-server\plugins\host
 ```powershell
 rbx-loom scan --project path\to\rojo-project
 rbx-loom context --project path\to\rojo-project --target game.ServerScriptService.ShopServer
+rbx-loom gate --project path\to\rojo-project --target ShopServer --observed ShopServer.luau ShopConfig.luau
 rbx-loom compile --trace trace.json --out checks\shop.htn.json
+rbx-loom snapshot --root Workspace.Shop --out .rbx-loom\shop-before.json
+rbx-loom diff --before .rbx-loom\shop-before.json --after .rbx-loom\shop-after.json
+rbx-loom run --state .rbx-loom\state.json --project path\to\rojo-project --report-out .rbx-loom\report.html
 rbx-loom status --state .rbx-loom\state.json
 rbx-loom invalidate --state .rbx-loom\state.json --project path\to\rojo-project
 rbx-loom report --state .rbx-loom\state.json --out .rbx-loom\report.html
