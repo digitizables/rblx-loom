@@ -21,8 +21,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from rbx_loom.compiler import CompiledHTN, DiscoveryTrace, with_respawn_lifecycle
-from rbx_loom.observer import DiscoverySession, RuntimeObservation
+from rblx_loom.compiler import CompiledHTN, DiscoveryTrace, with_respawn_lifecycle
+from rblx_loom.observer import DiscoverySession, RuntimeObservation
 
 
 @dataclass
@@ -38,7 +38,7 @@ class SweepDiscoveryReport:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "schema": "rbx-loom.discover/1",
+            "schema": "rblx-loom.discover/1",
             "objective": self.objective,
             "visited_interactables": list(self.visited_interactables),
             "clicked_buttons": list(self.clicked_buttons),

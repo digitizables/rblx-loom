@@ -1,4 +1,4 @@
-"""Command line interface for RbxLoom (rbx-loom)."""
+"""Command line interface for RblxLoom (rblx-loom)."""
 
 from __future__ import annotations
 
@@ -9,20 +9,20 @@ import os
 import sys
 from pathlib import Path
 
-from rbx_loom import __version__
-from rbx_loom.balancer import (
+from rblx_loom import __version__
+from rblx_loom.balancer import (
     BalanceParam,
     BalanceSweeper,
     build_offline_spec_evaluator,
     load_balance_spec,
 )
-from rbx_loom.checkpoints import CheckpointStore
-from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn, with_respawn_lifecycle
-from rbx_loom.evidence import render_html_report
-from rbx_loom.keyframes import OpenAICompatibleVLMRanker, triage_video
-from rbx_loom.observer import RuntimeObservation
-from rbx_loom.snapshots import diff_subtrees, load_snapshot, save_snapshot
-from rbx_loom.wiring import PreEditGate, scan_luau_dir
+from rblx_loom.checkpoints import CheckpointStore
+from rblx_loom.compiler import DiscoveryTrace, compile_trace_to_htn, with_respawn_lifecycle
+from rblx_loom.evidence import render_html_report
+from rblx_loom.keyframes import OpenAICompatibleVLMRanker, triage_video
+from rblx_loom.observer import RuntimeObservation
+from rblx_loom.snapshots import diff_subtrees, load_snapshot, save_snapshot
+from rblx_loom.wiring import PreEditGate, scan_luau_dir
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,8 +31,8 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(
-        prog="rbx-loom",
-        description="RbxLoom: dependency-wired, HTN-compiled, rollback-guarded engine for Roblox Studio.",
+        prog="rblx-loom",
+        description="RblxLoom: dependency-wired, HTN-compiled, rollback-guarded engine for Roblox Studio.",
     )
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -59,37 +59,37 @@ def main(argv: list[str] | None = None) -> int:
     p_diff.add_argument("--before", required=True, help="Baseline snapshot JSON.")
     p_diff.add_argument("--after", required=True, help="Updated snapshot JSON.")
 
-    p_snap = sub.add_parser("snapshot", help="Capture a live Studio subtree snapshot via rbx-mcp-server.")
+    p_snap = sub.add_parser("snapshot", help="Capture a live Studio subtree snapshot via rblx-mcp-server.")
     p_snap.add_argument("--root", default="Workspace", help="Studio subtree root (e.g. Workspace.Shop).")
     p_snap.add_argument("--out", required=True, help="Output snapshot JSON path.")
     p_snap.add_argument("--studio-name", help="Optional Studio window name filter.")
 
     p_run = sub.add_parser("run", help="Run ready or target compiled HTN checkpoints against live Studio.")
-    p_run.add_argument("--state", default=".rbx-loom/state.json", help="Checkpoint state file.")
+    p_run.add_argument("--state", default=".rblx-loom/state.json", help="Checkpoint state file.")
     p_run.add_argument("--project", help="Optional project directory.")
     p_run.add_argument("--checkpoint", help="Optional single checkpoint ID to run.")
     p_run.add_argument("--report-out", help="Optional HTML report output path.")
     p_run.add_argument("--studio-name", help="Optional Studio window name filter.")
 
     p_stat = sub.add_parser("status", help="Show checkpoint DAG status and ready checks.")
-    p_stat.add_argument("--state", default=".rbx-loom/state.json", help="Checkpoint state file.")
+    p_stat.add_argument("--state", default=".rblx-loom/state.json", help="Checkpoint state file.")
 
     p_inv = sub.add_parser("invalidate", help="Selectively invalidate stale checkpoints from project hashes.")
-    p_inv.add_argument("--state", default=".rbx-loom/state.json", help="Checkpoint state file.")
+    p_inv.add_argument("--state", default=".rblx-loom/state.json", help="Checkpoint state file.")
     p_inv.add_argument("--project", default=".", help="Project directory.")
 
     p_rep = sub.add_parser(
         "report", help="Render an HTML report from checkpoint state and optional project scan."
     )
-    p_rep.add_argument("--state", default=".rbx-loom/state.json", help="Checkpoint state file.")
+    p_rep.add_argument("--state", default=".rblx-loom/state.json", help="Checkpoint state file.")
     p_rep.add_argument("--project", help="Optional project directory to include wiring mismatches.")
-    p_rep.add_argument("--out", default=".rbx-loom/report.html", help="Output HTML path.")
-    p_rep.add_argument("--title", default="RbxLoom Verification Report")
+    p_rep.add_argument("--out", default=".rblx-loom/report.html", help="Output HTML path.")
+    p_rep.add_argument("--title", default="RblxLoom Verification Report")
 
     p_tri = sub.add_parser("triage", help="Extract keyframes from a QA video and rank candidate bug frames.")
     p_tri.add_argument("--video", required=True, help="Gameplay video path.")
     p_tri.add_argument("--bug", required=True, help="Failure or bug description.")
-    p_tri.add_argument("--out-dir", default=".rbx-loom/triage", help="Keyframe output directory.")
+    p_tri.add_argument("--out-dir", default=".rblx-loom/triage", help="Keyframe output directory.")
     p_tri.add_argument(
         "--category",
         default="general",
@@ -171,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "snapshot":
-        from rbx_loom.studio_bridge import capture_subtree_snapshot, connect_studio
+        from rblx_loom.studio_bridge import capture_subtree_snapshot, connect_studio
 
         with connect_studio(name_contains=args.studio_name) as agent:
             snap = capture_subtree_snapshot(agent, args.root)
@@ -182,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "run":
-        from rbx_loom.studio_bridge import connect_studio, verify_checkpoint
+        from rblx_loom.studio_bridge import connect_studio, verify_checkpoint
 
         store = CheckpointStore(Path(args.state))
         project_root = Path(args.project) if args.project else None
@@ -200,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.report_out:
             mismatches = scan_luau_dir(project_root).find_contract_mismatches() if project_root else []
             html_text = render_html_report(
-                title="RbxLoom Verification Report",
+                title="RblxLoom Verification Report",
                 checkpoints=[cp.to_dict() for cp in store.checkpoints.values()],
                 mismatches=mismatches,
                 trials=[t.to_dict() for t in store.trials],
@@ -264,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
         spec = load_balance_spec(Path(args.spec))
         b_params = [BalanceParam.from_dict(row) for row in (spec.get("params") or [])]
         if spec.get("sim_luau"):
-            from rbx_loom.studio_bridge import connect_studio, run_luau_balance_sweep
+            from rblx_loom.studio_bridge import connect_studio, run_luau_balance_sweep
 
             with connect_studio(name_contains=args.studio_name) as agent:
                 sweep = run_luau_balance_sweep(
@@ -297,8 +297,8 @@ def main(argv: list[str] | None = None) -> int:
             raw_obs = json.loads(Path(args.obs).read_text(encoding="utf-8"))
             obs = RuntimeObservation.from_dict(raw_obs)
         else:
-            from rbx_loom.observer import DiscoverySession
-            from rbx_loom.studio_bridge import connect_studio
+            from rblx_loom.observer import DiscoverySession
+            from rblx_loom.studio_bridge import connect_studio
 
             with connect_studio(name_contains=args.studio_name) as agent:
                 state = agent.playtest.state()
@@ -320,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if (not obs.ui_warnings and not obs.viewport_warnings) else 1
 
     if args.command == "add-respawn":
-        from rbx_loom.studio_bridge import load_htn
+        from rblx_loom.studio_bridge import load_htn
 
         wrapped = with_respawn_lifecycle(load_htn(Path(args.htn)), wait_seconds=args.wait)
         if args.out:
@@ -329,8 +329,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "discover":
-        from rbx_loom.explorer import discover_objective
-        from rbx_loom.studio_bridge import connect_studio
+        from rblx_loom.explorer import discover_objective
+        from rblx_loom.studio_bridge import connect_studio
 
         with connect_studio(name_contains=args.studio_name) as agent:
             disc = discover_objective(

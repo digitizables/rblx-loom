@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from rbx_loom.wiring import analyze_source, scan_luau_dir
+from rblx_loom.wiring import analyze_source, scan_luau_dir
 
 
 class WiringTests(unittest.TestCase):

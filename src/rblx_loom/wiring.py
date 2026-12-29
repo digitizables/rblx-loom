@@ -248,7 +248,7 @@ def scan_luau_dir(
         for p in root.rglob("*")
         if p.is_file()
         and p.suffix.lower() in {".luau", ".lua"}
-        and not any(part in {".git", ".venv", "Packages", "node_modules", ".rbx-loom"} for part in p.parts)
+        and not any(part in {".git", ".venv", "Packages", "node_modules", ".rblx-loom"} for part in p.parts)
     )
     for file in files:
         rel = file.relative_to(root).as_posix()

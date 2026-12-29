@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
+from rblx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
 
 
 class CompilerTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class CompilerTests(unittest.TestCase):
             ],
         })
         htn = compile_trace_to_htn(trace)
-        self.assertEqual(htn.schema, "rbx-loom.htn/1")
+        self.assertEqual(htn.schema, "rblx-loom.htn/1")
         self.assertEqual(len(htn.playtest_steps), 4)
         self.assertEqual(htn.playtest_steps[0]["instance_path"], "Workspace.ShopTrigger")
         self.assertEqual(htn.playtest_steps[1], {"action": "wait", "seconds": 1.0})

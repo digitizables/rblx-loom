@@ -3,31 +3,31 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "rbx-loom"
+name = "rblx-loom"
 version = "0.4.0"
 description = "Dependency-wired, HTN-compiled, rollback-guarded engineering engine for Roblox Studio."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Paul Beck" }]
-keywords = ["roblox", "roblox-studio", "luau", "testing", "verification", "mcp", "rbx-mcp-server"]
+keywords = ["roblox", "roblox-studio", "luau", "testing", "verification", "mcp", "rblx-mcp-server"]
 dependencies = []
 
 [project.optional-dependencies]
-studio = ["rbx-mcp-server>=0.2.0"]
+studio = ["rblx-mcp-server>=0.2.0"]
 dev = ["ruff>=0.8", "mypy>=1.11"]
 
 [project.scripts]
-rbx-loom = "rbx_loom.__main__:main"
+rblx-loom = "rblx_loom.__main__:main"
 
-[project.entry-points."rbx_mcp_server.plugins"]
-loom = "rbx_loom.plugin:PLUGIN"
+[project.entry-points."rblx_mcp_server.plugins"]
+loom = "rblx_loom.plugin:PLUGIN"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-rbx_loom = ["py.typed"]
+rblx_loom = ["py.typed"]
 
 [tool.ruff]
 line-length = 110

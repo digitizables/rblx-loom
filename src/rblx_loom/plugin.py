@@ -1,4 +1,4 @@
-"""Optional rbx-mcp-server plugin entry point (rbx_mcp_server.plugins)."""
+"""Optional rblx-mcp-server plugin entry point (rblx_mcp_server.plugins)."""
 
 from __future__ import annotations
 
@@ -6,19 +6,19 @@ import json
 from pathlib import Path
 from typing import Any
 
-from rbx_loom import __version__
-from rbx_loom.balancer import (
+from rblx_loom import __version__
+from rblx_loom.balancer import (
     BalanceParam,
     BalanceSweeper,
     build_offline_spec_evaluator,
     load_balance_spec,
 )
-from rbx_loom.checkpoints import CheckpointStore
-from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn, with_respawn_lifecycle
-from rbx_loom.keyframes import OpenAICompatibleVLMRanker, triage_video
-from rbx_loom.observer import RuntimeObservation
-from rbx_loom.snapshots import diff_subtrees, load_snapshot
-from rbx_loom.wiring import PreEditGate, scan_luau_dir
+from rblx_loom.checkpoints import CheckpointStore
+from rblx_loom.compiler import DiscoveryTrace, compile_trace_to_htn, with_respawn_lifecycle
+from rblx_loom.keyframes import OpenAICompatibleVLMRanker, triage_video
+from rblx_loom.observer import RuntimeObservation
+from rblx_loom.snapshots import diff_subtrees, load_snapshot
+from rblx_loom.wiring import PreEditGate, scan_luau_dir
 
 
 class LoomPlugin:
@@ -27,7 +27,7 @@ class LoomPlugin:
 
         return PluginManifest(
             id="loom",
-            name="RbxLoom",
+            name="RblxLoom",
             version=__version__,
             summary=(
                 "Dependency-wired pre-edit context/gates, HTN trace compilation, "
@@ -104,7 +104,9 @@ class LoomPlugin:
                     summary="Inspect checkpoint DAG and rollback trial status.",
                     mutates_place=False,
                     parameters=(
-                        ParameterSpec("state_file", "string", "Path to .rbx-loom/state.json.", required=True),
+                        ParameterSpec(
+                            "state_file", "string", "Path to .rblx-loom/state.json.", required=True
+                        ),
                     ),
                 ),
                 CommandSpec(
@@ -112,7 +114,9 @@ class LoomPlugin:
                     summary="Run ready or target compiled HTN checkpoints against open Studio.",
                     mutates_place=True,
                     parameters=(
-                        ParameterSpec("state_file", "string", "Path to .rbx-loom/state.json.", required=True),
+                        ParameterSpec(
+                            "state_file", "string", "Path to .rblx-loom/state.json.", required=True
+                        ),
                         ParameterSpec("project_dir", "string", "Optional project root.", required=False),
                         ParameterSpec(
                             "checkpoint_id", "string", "Optional single checkpoint ID.", required=False
@@ -226,7 +230,7 @@ class LoomPlugin:
         if command == "verify":
             if context is not None and not getattr(context, "confirmed", False):
                 raise PermissionError("verify requires caller confirmation (confirm=true).")
-            from rbx_loom.studio_bridge import connect_studio, verify_checkpoint
+            from rblx_loom.studio_bridge import connect_studio, verify_checkpoint
 
             store = CheckpointStore(Path(str(params["state_file"])))
             proj_dir: Path | None = (
@@ -262,7 +266,7 @@ class LoomPlugin:
             b_params = [BalanceParam.from_dict(row) for row in (spec.get("params") or [])]
             budget = int(params.get("budget") or 12)
             if spec.get("sim_luau"):
-                from rbx_loom.studio_bridge import connect_studio, run_luau_balance_sweep
+                from rblx_loom.studio_bridge import connect_studio, run_luau_balance_sweep
 
                 with connect_studio() as agent:
                     report = run_luau_balance_sweep(
@@ -288,7 +292,7 @@ class LoomPlugin:
                 "interactables_count": len(obs.nearby_interactables),
             }
         if command == "add_respawn":
-            from rbx_loom.studio_bridge import load_htn
+            from rblx_loom.studio_bridge import load_htn
 
             htn = load_htn(Path(str(params["htn_file"])))
             wait_s = float(params.get("wait_seconds") or 6.0)
@@ -300,8 +304,8 @@ class LoomPlugin:
         if command == "discover":
             if context is not None and not getattr(context, "confirmed", False):
                 raise PermissionError("discover requires caller confirmation (confirm=true).")
-            from rbx_loom.explorer import discover_objective
-            from rbx_loom.studio_bridge import connect_studio
+            from rblx_loom.explorer import discover_objective
+            from rblx_loom.studio_bridge import connect_studio
 
             with connect_studio() as agent:
                 disc = discover_objective(

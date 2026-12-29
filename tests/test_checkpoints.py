@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from rbx_loom.checkpoints import Checkpoint, CheckpointStore
+from rblx_loom.checkpoints import Checkpoint, CheckpointStore
 
 
 class CheckpointTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class CheckpointTests(unittest.TestCase):
             (project / "b.luau").write_text("return 2\n", encoding="utf-8")
             (project / "c.luau").write_text("return 3\n", encoding="utf-8")
 
-            store = CheckpointStore(project / ".rbx-loom" / "state.json")
+            store = CheckpointStore(project / ".rblx-loom" / "state.json")
             store.register(Checkpoint("boot", "Boot", files=["a.luau"]))
             store.register(Checkpoint("shop", "Shop", depends_on=["boot"], files=["b.luau"]))
             store.register(Checkpoint("obby", "Obby", files=["c.luau"]))
@@ -38,7 +38,7 @@ class CheckpointTests(unittest.TestCase):
             script = project / "Shop.luau"
             script.write_text("return 10\n", encoding="utf-8")
 
-            store = CheckpointStore(project / ".rbx-loom" / "state.json")
+            store = CheckpointStore(project / ".rblx-loom" / "state.json")
             store.register(Checkpoint("shop_open", "Shop opens", files=["Shop.luau"]))
             store.register(Checkpoint("round_reset", "Round resets", files=["Shop.luau"]))
             store.mark_result("shop_open", passed=True, project_dir=project)

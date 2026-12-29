@@ -7,24 +7,24 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from rbx_loom import __version__
-from rbx_loom.__main__ import main
-from rbx_loom.balancer import (
+from rblx_loom import __version__
+from rblx_loom.__main__ import main
+from rblx_loom.balancer import (
     SCOPE_NOTICE,
     BalanceParam,
     BalanceSweeper,
     build_offline_spec_evaluator,
 )
-from rbx_loom.checkpoints import Checkpoint, CheckpointStore
-from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
-from rbx_loom.evidence import render_html_report
-from rbx_loom.keyframes import (
+from rblx_loom.checkpoints import Checkpoint, CheckpointStore
+from rblx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
+from rblx_loom.evidence import render_html_report
+from rblx_loom.keyframes import (
     FrameScore,
     OpenAICompatibleVLMRanker,
     rank_bug_keyframes,
 )
-from rbx_loom.plugin import PLUGIN
-from rbx_loom.studio_bridge import run_luau_balance_sweep, verify_checkpoint
+from rblx_loom.plugin import PLUGIN
+from rblx_loom.studio_bridge import run_luau_balance_sweep, verify_checkpoint
 
 
 class TriageAndBalanceTests(unittest.TestCase):
@@ -67,9 +67,9 @@ class TriageAndBalanceTests(unittest.TestCase):
             })
             ranker = OpenAICompatibleVLMRanker(api_key="test-key", model="gpt-4o-mini")
             with (
-                patch("rbx_loom.keyframes.shutil.which", return_value="curl"),
+                patch("rblx_loom.keyframes.shutil.which", return_value="curl"),
                 patch(
-                    "rbx_loom.keyframes.subprocess.run",
+                    "rblx_loom.keyframes.subprocess.run",
                     return_value=SimpleNamespace(returncode=0, stdout=fake_resp, stderr=""),
                 ) as run_mock,
             ):
@@ -93,11 +93,11 @@ class TriageAndBalanceTests(unittest.TestCase):
             htn.save(root / "checks" / "buy.htn.json")
             video_file = root / "fail.mp4"
             video_file.write_bytes(b"fake-mp4")
-            kf_path = root / ".rbx-loom" / "keyframes" / "buy" / "keyframe_002.png"
+            kf_path = root / ".rblx-loom" / "keyframes" / "buy" / "keyframe_002.png"
             kf_path.parent.mkdir(parents=True, exist_ok=True)
             kf_path.write_bytes(b"png")
 
-            store = CheckpointStore(root / ".rbx-loom" / "state.json")
+            store = CheckpointStore(root / ".rblx-loom" / "state.json")
             store.register(Checkpoint("buy", "Buy potion", htn_path="checks/buy.htn.json"))
 
             agent = SimpleNamespace(
@@ -115,7 +115,7 @@ class TriageAndBalanceTests(unittest.TestCase):
                 capture=SimpleNamespace(screenshot=lambda **_kw: []),
             )
 
-            with patch("rbx_loom.keyframes.extract_bug_keyframes", return_value=[kf_path]):
+            with patch("rblx_loom.keyframes.extract_bug_keyframes", return_value=[kf_path]):
                 updated, ev = verify_checkpoint(
                     agent,
                     store,
@@ -129,7 +129,7 @@ class TriageAndBalanceTests(unittest.TestCase):
             self.assertEqual(updated.status, "failing")
             self.assertEqual(ev.top_bug_frame, str(kf_path))
             html_out = render_html_report(
-                title="RbxLoom",
+                title="RblxLoom",
                 checkpoints=[cp.to_dict() for cp in store.checkpoints.values()],
                 evidence=[ev],
             )
@@ -169,7 +169,7 @@ class TriageAndBalanceTests(unittest.TestCase):
         self.assertEqual(report.scope_notice, SCOPE_NOTICE)
         self.assertTrue(any(c.replicates == 4 for c in report.candidates))
         payload = report.to_dict()
-        self.assertEqual(payload["schema"], "rbx-loom.balance/1")
+        self.assertEqual(payload["schema"], "rblx-loom.balance/1")
         self.assertIn("Damage =", payload["luau_overrides"])
 
         # Mocked Luau Edit VM sweep
@@ -218,7 +218,7 @@ class TriageAndBalanceTests(unittest.TestCase):
                 return
             self.assertEqual(manifest.version, __version__)
             bal_res = PLUGIN.invoke("balance_sweep", {"spec_file": str(spec_path), "budget": 6}, context=None)
-            self.assertEqual(bal_res["schema"], "rbx-loom.balance/1")
+            self.assertEqual(bal_res["schema"], "rblx-loom.balance/1")
             tri_res = PLUGIN.invoke(
                 "triage_video",
                 {"video_file": str(vid), "bug": "Door stuck", "out_dir": str(root / "kf")},

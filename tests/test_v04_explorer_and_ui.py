@@ -7,17 +7,17 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from rbx_loom import __version__
-from rbx_loom.__main__ import main
-from rbx_loom.compiler import (
+from rblx_loom import __version__
+from rblx_loom.__main__ import main
+from rblx_loom.compiler import (
     DiscoveryTrace,
     build_replication_probe,
     compile_trace_to_htn,
     with_respawn_lifecycle,
 )
-from rbx_loom.explorer import OpenAICompatibleExplorerPolicy, discover_objective
-from rbx_loom.observer import RuntimeObservation, audit_ui_resolutions, detect_ui_warnings
-from rbx_loom.plugin import PLUGIN
+from rblx_loom.explorer import OpenAICompatibleExplorerPolicy, discover_objective
+from rblx_loom.observer import RuntimeObservation, audit_ui_resolutions, detect_ui_warnings
+from rblx_loom.plugin import PLUGIN
 
 
 class V04ExplorerAndUiTests(unittest.TestCase):
@@ -171,7 +171,7 @@ class V04ExplorerAndUiTests(unittest.TestCase):
         self.assertEqual(report.clicked_buttons, ["PlayerGui.HUD.MenuBtn"])
         assert report.compiled_htn is not None
         self.assertEqual(report.compiled_htn.tasks[-1]["name"], "respawn_lifecycle")
-        self.assertEqual(report.to_dict()["schema"], "rbx-loom.discover/1")
+        self.assertEqual(report.to_dict()["schema"], "rblx-loom.discover/1")
 
     def test_llm_explorer_policy_cli_and_plugin(self) -> None:
         responses = iter([
@@ -185,9 +185,9 @@ class V04ExplorerAndUiTests(unittest.TestCase):
         policy = OpenAICompatibleExplorerPolicy("Reach Goal", api_key="test-key")
         obs = RuntimeObservation.from_dict({"character_position": [0, 3, 0], "nearby_interactables": []})
         with (
-            patch("rbx_loom.explorer.shutil.which", return_value="curl"),
+            patch("rblx_loom.explorer.shutil.which", return_value="curl"),
             patch(
-                "rbx_loom.explorer.subprocess.run",
+                "rblx_loom.explorer.subprocess.run",
                 side_effect=lambda *_a, **_kw: SimpleNamespace(
                     returncode=0, stdout=next(responses), stderr=""
                 ),

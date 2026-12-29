@@ -122,7 +122,7 @@ class CheckpointStore:
     def save(self) -> None:
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
-            "schema": "rbx-loom.checkpoints/1",
+            "schema": "rblx-loom.checkpoints/1",
             "checkpoints": [self.checkpoints[k].to_dict() for k in sorted(self.checkpoints)],
             "trials": [t.to_dict() for t in self.trials],
         }

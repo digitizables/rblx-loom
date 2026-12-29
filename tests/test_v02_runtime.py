@@ -5,25 +5,25 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from rbx_loom import __version__
-from rbx_loom.__main__ import main
-from rbx_loom.checkpoints import Checkpoint, CheckpointStore
-from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
-from rbx_loom.observer import DiscoverySession, detect_ui_warnings, observe_runtime_luau
-from rbx_loom.plugin import PLUGIN
-from rbx_loom.snapshots import (
+from rblx_loom import __version__
+from rblx_loom.__main__ import main
+from rblx_loom.checkpoints import Checkpoint, CheckpointStore
+from rblx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
+from rblx_loom.observer import DiscoverySession, detect_ui_warnings, observe_runtime_luau
+from rblx_loom.plugin import PLUGIN
+from rblx_loom.snapshots import (
     capture_subtree_luau,
     diff_subtrees,
     restore_specs_from_snapshot,
     save_snapshot,
 )
-from rbx_loom.studio_bridge import (
+from rblx_loom.studio_bridge import (
     restore_subtree_snapshot,
     run_trial_on_studio,
     scan_live_project,
     verify_checkpoint,
 )
-from rbx_loom.wiring import PreEditGate, scan_luau_dir
+from rblx_loom.wiring import PreEditGate, scan_luau_dir
 
 
 class ObserverAndBridgeTests(unittest.TestCase):
@@ -235,7 +235,7 @@ class ObserverAndBridgeTests(unittest.TestCase):
             htn_path = root / "checks" / "shop.htn.json"
             htn.save(htn_path)
 
-            store = CheckpointStore(root / ".rbx-loom" / "state.json")
+            store = CheckpointStore(root / ".rblx-loom" / "state.json")
             store.register(
                 Checkpoint(
                     "shop_ok",

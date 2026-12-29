@@ -1,9 +1,9 @@
-# RFC-0001: RbxLoom — Dependency-Wired, HTN-Compiled, Rollback-Guarded Engineering for Roblox Studio
+# RFC-0001: RblxLoom — Dependency-Wired, HTN-Compiled, Rollback-Guarded Engineering for Roblox Studio
 
 - **Status:** Draft v0.1 (Initial Scaffold)
 - **Author:** Paul Beck
-- **Package / CLI:** `rbx-loom`
-- **Companion driver:** [RbxMCP](../../rbx-mcp-server) (`rbx-mcp-server`)
+- **Package / CLI:** `rblx-loom`
+- **Companion driver:** [RblxMCP](../../rblx-mcp-server) (`rblx-mcp-server`)
 
 ## 1. Motivation & Empirical Grounding
 
@@ -21,7 +21,7 @@ General coding harnesses (Claude Code, Codex, Hermes) handle file edits and Git 
 
 ## 2. System Architecture
 
-RbxLoom (`rbx-loom`) is structured into four decoupled layers that run standalone offline and integrate optionally with `rbx-mcp-server` via `RobloxStudio.connect()` or the `rbx_mcp_server.plugins` entry point:
+RblxLoom (`rblx-loom`) is structured into four decoupled layers that run standalone offline and integrate optionally with `rblx-mcp-server` via `RobloxStudio.connect()` or the `rblx_mcp_server.plugins` entry point:
 
 ```
   Rojo / .luau tree ──┐
@@ -37,7 +37,7 @@ RbxLoom (`rbx-loom`) is structured into four decoupled layers that run standalon
   Video / State-View  ──► [4. Evidence & HTML] ─► Keyframe Bug Pinpointing & Local Report
 ```
 
-### 2.1 Wiring & Pre-Edit Dependency Indexer (`rbx_loom.wiring`)
+### 2.1 Wiring & Pre-Edit Dependency Indexer (`rblx_loom.wiring`)
 
 - Parses `.luau` files (and optionally live Studio scripts/tags via `scene_query`) to extract:
   - `require(...)` imports
@@ -46,12 +46,12 @@ RbxLoom (`rbx-loom`) is structured into four decoupled layers that run standalon
   - Remote traffic (`FireServer`, `FireClient`, `FireAllClients`, `InvokeServer`, `OnServerEvent`, `OnClientEvent`, `OnServerInvoke`)
 - Outputs a **dependency bundle** for any target script or subsystem so an agent inspects every touched dependency before its first edit[1], plus static **contract mismatch warnings** (e.g., a tag read in code that is never added in code or present in the place).
 
-### 2.2 Two-Loop Discovery → HTN Trace Compiler (`rbx_loom.compiler`)
+### 2.2 Two-Loop Discovery → HTN Trace Compiler (`rblx_loom.compiler`)
 
 - **Loop 1 (Discovery, external/agent-driven):** An agent explores using runtime observations only (player coordinates, visible UI buttons/text, nearby `ProximityPrompt`/`ClickDetector` targets, console delta—no script source cheats) to complete an objective[11].
-- **Loop 2 (Compilation, `rbx_loom.compiler`):** Normalizes the raw action trace—coalescing consecutive waits, pruning no-op/failed steps, preserving milestone assertions and state probes—and emits a deterministic `CompiledHTN` whose `playtest_steps` map directly to `rbx-mcp-server`'s `playtest(steps=...)` schema. Re-running the compiled HTN costs zero LLM calls.
+- **Loop 2 (Compilation, `rblx_loom.compiler`):** Normalizes the raw action trace—coalescing consecutive waits, pruning no-op/failed steps, preserving milestone assertions and state probes—and emits a deterministic `CompiledHTN` whose `playtest_steps` map directly to `rblx-mcp-server`'s `playtest(steps=...)` schema. Re-running the compiled HTN costs zero LLM calls.
 
-### 2.3 Checkpoint DAG, Selective Invalidation & Protected-Control Rollback (`rbx_loom.checkpoints`)
+### 2.3 Checkpoint DAG, Selective Invalidation & Protected-Control Rollback (`rblx_loom.checkpoints`)
 
 Directly implements *CEGame-Bench*'s GCB verification lifecycle[2]:
 
@@ -59,23 +59,23 @@ Directly implements *CEGame-Bench*'s GCB verification lifecycle[2]:
 2. **Selective invalidation:** On any change, `CheckpointStore.invalidate_stale()` checks hashes and walks downstream DAG edges, marking only directly affected checkpoints and their transitive dependents as `stale` while preserving unaffected passes (and requiring a full-journey final pass before acceptance)[2].
 3. **Protected-control repair trials:** `begin_trial()` snapshots both tracked files and Studio subtree specs, pins all currently passing checkpoints as **protected controls**, and `commit_or_rollback()` retains the candidate *only* when both the target checkpoint and every protected control pass on fresh execution; otherwise it restores the pre-trial snapshot and archives the rejected candidate[2].
 
-### 2.4 State–View Evidence, Bug-Frame Retrieval & HTML Report (`rbx_loom.evidence`)
+### 2.4 State–View Evidence, Bug-Frame Retrieval & HTML Report (`rblx_loom.evidence`)
 
 - Pairs each checkpoint result with synchronized **state–view evidence** (before/after viewport captures, Server/Client probe outputs, UI overlap/off-screen flags, and console errors)[2].
 - When a `video_capture` recording accompanies a failed check, `extract_keyframes()` invokes `ffmpeg` (when installed on `PATH`) to sample candidate frames around failure timestamps for VLM/human triage—noting lower recall/precision expectations on Animation & VFX bugs (`F1 = 0.51` in [12]).
 - Renders a self-contained HTML dashboard (`render_html_report()`) summarizing checkpoint states, wiring mismatches, trial rollbacks, and state–view cards.
 
-## 3. Optional `rbx-mcp-server` Integration
+## 3. Optional `rblx-mcp-server` Integration
 
-- **Library bridge (`rbx_loom.studio_bridge`):** Imports `RobloxStudio` lazily so offline commands (`scan`, `context`, `compile`, `status`, `invalidate`, `report`) work with zero runtime dependencies, while `capture_subtree_snapshot()` / `restore_subtree_snapshot()` / `run_checkpoint()` drive Studio through `scene_query`, `apply_instances`, `destroy`, and `playtest(steps=...)`.
-- **MCP Plugin (`rbx_loom.plugin`):** Registered via `[project.entry-points."rbx_mcp_server.plugins"]` so `rbx-mcp-server mcp --tools core,plugins` exposes `plugin_loom_scan`, `plugin_loom_context`, `plugin_loom_compile_trace`, and `plugin_loom_trial_status` without bloating `rbx-mcp-server`'s core schema set.
+- **Library bridge (`rblx_loom.studio_bridge`):** Imports `RobloxStudio` lazily so offline commands (`scan`, `context`, `compile`, `status`, `invalidate`, `report`) work with zero runtime dependencies, while `capture_subtree_snapshot()` / `restore_subtree_snapshot()` / `run_checkpoint()` drive Studio through `scene_query`, `apply_instances`, `destroy`, and `playtest(steps=...)`.
+- **MCP Plugin (`rblx_loom.plugin`):** Registered via `[project.entry-points."rblx_mcp_server.plugins"]` so `rblx-mcp-server mcp --tools core,plugins` exposes `plugin_loom_scan`, `plugin_loom_context`, `plugin_loom_compile_trace`, and `plugin_loom_trial_status` without bloating `rblx-mcp-server`'s core schema set.
 
 ## 4. Phased Milestones
 
 - **v0.1:** Offline & Studio-ready `wiring`, `compiler`, `checkpoints`, `evidence`, `studio_bridge`, `plugin`, CLI, and unit tests.
-- **v0.2:** Loop-1 black-box runtime observer (`rbx_loom.observer` + UI overlap checks), live Studio subtree snapshots/semantic diffs/rollback (`rbx_loom.snapshots` + `studio_bridge`), `PreEditGate`, live Studio script scanning (`scan_live_project`), and `verify_checkpoint` / `run_trial_on_studio` orchestration.
-- **v0.3:** FFmpeg scene-change/I-frame extraction + pluggable OpenAI-compatible VLM bug-frame ranker (`rbx_loom.keyframes` with `arXiv:2508.04895v1` category reliability caveats), and bounded deterministic rule-parameter sweeps (`rbx_loom.balancer` + `run_luau_balance_sweep`, strictly scoped per [13]).
-- **v0.4 (current):** Built-in Loop-1 `StructuralSweeper` and `OpenAICompatibleExplorerPolicy` (`rbx_loom.explorer`), automated respawn lifecycle & Server→Client replication checks (`with_respawn_lifecycle`, `build_replication_probe`), and world-to-HUD occlusion + multi-resolution viewport UI audits (`audit_ui_resolutions`).
+- **v0.2:** Loop-1 black-box runtime observer (`rblx_loom.observer` + UI overlap checks), live Studio subtree snapshots/semantic diffs/rollback (`rblx_loom.snapshots` + `studio_bridge`), `PreEditGate`, live Studio script scanning (`scan_live_project`), and `verify_checkpoint` / `run_trial_on_studio` orchestration.
+- **v0.3:** FFmpeg scene-change/I-frame extraction + pluggable OpenAI-compatible VLM bug-frame ranker (`rblx_loom.keyframes` with `arXiv:2508.04895v1` category reliability caveats), and bounded deterministic rule-parameter sweeps (`rblx_loom.balancer` + `run_luau_balance_sweep`, strictly scoped per [13]).
+- **v0.4 (current):** Built-in Loop-1 `StructuralSweeper` and `OpenAICompatibleExplorerPolicy` (`rblx_loom.explorer`), automated respawn lifecycle & Server→Client replication checks (`with_respawn_lifecycle`, `build_replication_probe`), and world-to-HUD occlusion + multi-resolution viewport UI audits (`audit_ui_resolutions`).
 
 ## Sources
 

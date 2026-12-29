@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from rbx_loom.keyframes import extract_bug_keyframes
+from rblx_loom.keyframes import extract_bug_keyframes
 
 
 @dataclass

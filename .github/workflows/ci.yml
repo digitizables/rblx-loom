@@ -25,11 +25,11 @@ jobs:
       - name: Smoke-test CLI
         shell: bash
         run: |
-          python -m rbx_loom --version
-          python -m rbx_loom scan --project src > /dev/null
-          python -m rbx_loom gate --help > /dev/null
-          python -m rbx_loom triage --help > /dev/null
-          python -m rbx_loom balance --help > /dev/null
+          python -m rblx_loom --version
+          python -m rblx_loom scan --project src > /dev/null
+          python -m rblx_loom gate --help > /dev/null
+          python -m rblx_loom triage --help > /dev/null
+          python -m rblx_loom balance --help > /dev/null
 
   lint-and-typecheck:
     runs-on: ubuntu-latest

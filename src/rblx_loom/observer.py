@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from rbx_loom.compiler import CompiledHTN, DiscoveryTrace, TraceStep, compile_trace_to_htn
+from rblx_loom.compiler import CompiledHTN, DiscoveryTrace, TraceStep, compile_trace_to_htn
 
 DEFAULT_VIEWPORTS: tuple[tuple[str, int, int], ...] = (
     ("desktop_1080p", 1920, 1080),

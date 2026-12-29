@@ -133,7 +133,7 @@ def compile_trace_to_htn(trace: DiscoveryTrace) -> CompiledHTN:
         tasks.append({"name": current_name, "steps": list(current_steps)})
 
     return CompiledHTN(
-        schema="rbx-loom.htn/1",
+        schema="rblx-loom.htn/1",
         objective=trace.objective,
         dependencies=list(trace.dependencies),
         tasks=tasks,

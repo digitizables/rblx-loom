@@ -93,7 +93,7 @@ class SweepReport:
     def to_dict(self) -> dict[str, Any]:
         ordered = sorted(self.candidates, key=lambda c: c.mean_score, reverse=True)
         return {
-            "schema": "rbx-loom.balance/1",
+            "schema": "rblx-loom.balance/1",
             "name": self.name,
             "best_params": dict(self.best_params),
             "best_score": round(self.best_score, 6),

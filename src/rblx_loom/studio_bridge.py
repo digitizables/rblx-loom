@@ -1,4 +1,4 @@
-"""Optional runtime bridge to rbx-mcp-server (RobloxStudio.connect)."""
+"""Optional runtime bridge to rblx-mcp-server (RobloxStudio.connect)."""
 
 from __future__ import annotations
 
@@ -8,28 +8,28 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from rbx_loom.balancer import BalanceParam, BalanceSweeper, SweepReport
-from rbx_loom.checkpoints import Checkpoint, CheckpointStore
-from rbx_loom.compiler import CompiledHTN
-from rbx_loom.evidence import StateViewEvidence
-from rbx_loom.keyframes import RankerFn, triage_video
-from rbx_loom.snapshots import (
+from rblx_loom.balancer import BalanceParam, BalanceSweeper, SweepReport
+from rblx_loom.checkpoints import Checkpoint, CheckpointStore
+from rblx_loom.compiler import CompiledHTN
+from rblx_loom.evidence import StateViewEvidence
+from rblx_loom.keyframes import RankerFn, triage_video
+from rblx_loom.snapshots import (
     capture_subtree_luau,
     diff_subtrees,
     restore_specs_from_snapshot,
     snapshot_hash,
 )
-from rbx_loom.wiring import WiringGraph, analyze_source, scan_luau_dir
+from rblx_loom.wiring import WiringGraph, analyze_source, scan_luau_dir
 
 
 def connect_studio(*, name_contains: str | None = None, wait_seconds: float = 8.0) -> Any:
-    """Connect to an open Roblox Studio window via rbx-mcp-server, waiting briefly for IPC attach."""
+    """Connect to an open Roblox Studio window via rblx-mcp-server, waiting briefly for IPC attach."""
     try:
-        from rbx_mcp_server import RobloxStudio
-        from rbx_mcp_server.errors import NoStudioError
+        from rblx_mcp_server import RobloxStudio
+        from rblx_mcp_server.errors import NoStudioError
     except ImportError as exc:
         raise RuntimeError(
-            "rbx-mcp-server is not installed. Install it (`pip install -e ../rbx-mcp-server`) "
+            "rblx-mcp-server is not installed. Install it (`pip install -e ../rblx-mcp-server`) "
             "to run live Studio operations."
         ) from exc
 
@@ -130,11 +130,11 @@ def restore_subtree_snapshot(agent: Any, before_snapshot: dict[str, Any]) -> dic
     destroyed: list[str] = []
     for added_path in sorted(delta["added"], key=lambda p: p.count("."), reverse=True):
         if "." in added_path:
-            agent.datamodel.destroy(added_path, datamodel="Edit", undo_name="RbxLoom Rollback")
+            agent.datamodel.destroy(added_path, datamodel="Edit", undo_name="RblxLoom Rollback")
             destroyed.append(added_path)
 
     specs = restore_specs_from_snapshot(before_snapshot)
-    applied = agent.datamodel.apply(specs, datamodel="Edit", undo_name="RbxLoom Rollback") if specs else []
+    applied = agent.datamodel.apply(specs, datamodel="Edit", undo_name="RblxLoom Rollback") if specs else []
     return {"root": root, "destroyed": destroyed, "applied_count": len(applied), "diff_before_restore": delta}
 
 
@@ -148,7 +148,7 @@ def studio_subtree_hashes(agent: Any, studio_paths: list[str]) -> dict[str, str]
 
 
 def run_compiled_htn(agent: Any, htn: CompiledHTN, *, seconds: float = 1.0) -> dict[str, Any]:
-    """Execute a compiled HTN deterministically using rbx-mcp-server's playtest(steps=...)."""
+    """Execute a compiled HTN deterministically using rblx-mcp-server's playtest(steps=...)."""
     report = agent.playtest.run(
         seconds=seconds,
         steps=htn.playtest_steps,
@@ -331,7 +331,7 @@ def run_luau_balance_sweep(
 def load_htn(path: Path) -> CompiledHTN:
     data = json.loads(path.read_text(encoding="utf-8"))
     return CompiledHTN(
-        schema=str(data.get("schema") or "rbx-loom.htn/1"),
+        schema=str(data.get("schema") or "rblx-loom.htn/1"),
         objective=str(data.get("objective") or ""),
         dependencies=[str(d) for d in (data.get("dependencies") or [])],
         tasks=list(data.get("tasks") or []),

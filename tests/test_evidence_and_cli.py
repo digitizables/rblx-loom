@@ -5,10 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from rbx_loom.__main__ import main
-from rbx_loom.checkpoints import Checkpoint, CheckpointStore
-from rbx_loom.evidence import StateViewEvidence, render_html_report
-from rbx_loom.plugin import PLUGIN
+from rblx_loom.__main__ import main
+from rblx_loom.checkpoints import Checkpoint, CheckpointStore
+from rblx_loom.evidence import StateViewEvidence, render_html_report
+from rblx_loom.plugin import PLUGIN
 
 
 class EvidenceCliPluginTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class EvidenceCliPluginTests(unittest.TestCase):
                 }),
                 encoding="utf-8",
             )
-            state_file = root / ".rbx-loom" / "state.json"
+            state_file = root / ".rblx-loom" / "state.json"
             store = CheckpointStore(state_file)
             store.register(Checkpoint("boot", "Boot check", files=["Main.luau"]))
             store.mark_result("boot", passed=True, project_dir=root)
