@@ -14,8 +14,9 @@ from rbx_loom.balancer import (
     load_balance_spec,
 )
 from rbx_loom.checkpoints import CheckpointStore
-from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
+from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn, with_respawn_lifecycle
 from rbx_loom.keyframes import OpenAICompatibleVLMRanker, triage_video
+from rbx_loom.observer import RuntimeObservation
 from rbx_loom.snapshots import diff_subtrees, load_snapshot
 from rbx_loom.wiring import PreEditGate, scan_luau_dir
 
@@ -40,6 +41,8 @@ class LoomPlugin:
                 "loom.snapshots",
                 "loom.triage",
                 "loom.balance",
+                "loom.discover",
+                "loom.ui_audit",
             ),
             commands=(
                 CommandSpec(
@@ -147,6 +150,41 @@ class LoomPlugin:
                         ),
                     ),
                 ),
+                CommandSpec(
+                    name="ui_audit",
+                    summary="Audit a RuntimeObservation JSON for world-to-HUD occlusion and viewport issues.",
+                    mutates_place=False,
+                    parameters=(
+                        ParameterSpec(
+                            "obs_file", "string", "Path to RuntimeObservation JSON.", required=True
+                        ),
+                    ),
+                ),
+                CommandSpec(
+                    name="add_respawn",
+                    summary="Append respawn lifecycle & non-duplicated UI checks to a compiled HTN JSON.",
+                    mutates_place=False,
+                    parameters=(
+                        ParameterSpec("htn_file", "string", "Input compiled HTN JSON path.", required=True),
+                        ParameterSpec("out_file", "string", "Optional output HTN JSON path.", required=False),
+                        ParameterSpec(
+                            "wait_seconds", "number", "Seconds to wait for respawn.", required=False
+                        ),
+                    ),
+                ),
+                CommandSpec(
+                    name="discover",
+                    summary="Run Loop-1 sweep or LLM black-box exploration in live Studio Play mode.",
+                    mutates_place=True,
+                    parameters=(
+                        ParameterSpec("objective", "string", "Goal or sweep label.", required=True),
+                        ParameterSpec("mode", "string", "sweep | llm (default sweep).", required=False),
+                        ParameterSpec("out_file", "string", "Optional output HTN JSON path.", required=False),
+                        ParameterSpec(
+                            "include_respawn", "boolean", "Append respawn lifecycle checks.", required=False
+                        ),
+                    ),
+                ),
             ),
         )
 
@@ -240,6 +278,42 @@ class LoomPlugin:
                     b_params, name=str(spec.get("name") or "rule_balance")
                 ).run(evaluator, budget=budget)
             return report.to_dict()
+        if command == "ui_audit":
+            raw_obs = json.loads(Path(str(params["obs_file"])).read_text(encoding="utf-8"))
+            obs = RuntimeObservation.from_dict(raw_obs)
+            return {
+                "ui_warnings": list(obs.ui_warnings),
+                "viewport_warnings": dict(obs.viewport_warnings),
+                "visible_gui_count": len(obs.visible_gui),
+                "interactables_count": len(obs.nearby_interactables),
+            }
+        if command == "add_respawn":
+            from rbx_loom.studio_bridge import load_htn
+
+            htn = load_htn(Path(str(params["htn_file"])))
+            wait_s = float(params.get("wait_seconds") or 6.0)
+            wrapped = with_respawn_lifecycle(htn, wait_seconds=wait_s)
+            out = params.get("out_file")
+            if out:
+                wrapped.save(Path(str(out)))
+            return wrapped.to_dict()
+        if command == "discover":
+            if context is not None and not getattr(context, "confirmed", False):
+                raise PermissionError("discover requires caller confirmation (confirm=true).")
+            from rbx_loom.explorer import discover_objective
+            from rbx_loom.studio_bridge import connect_studio
+
+            with connect_studio() as agent:
+                disc = discover_objective(
+                    agent,
+                    objective=str(params["objective"]),
+                    mode=str(params.get("mode") or "sweep"),
+                    include_respawn=bool(params.get("include_respawn", False)),
+                )
+            out = params.get("out_file")
+            if out and disc.compiled_htn is not None:
+                disc.compiled_htn.save(Path(str(out)))
+            return disc.to_dict()
         raise ValueError(f"Unknown loom plugin command: {command!r}")
 
 

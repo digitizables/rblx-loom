@@ -17,9 +17,10 @@ from rbx_loom.balancer import (
     load_balance_spec,
 )
 from rbx_loom.checkpoints import CheckpointStore
-from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn
+from rbx_loom.compiler import DiscoveryTrace, compile_trace_to_htn, with_respawn_lifecycle
 from rbx_loom.evidence import render_html_report
 from rbx_loom.keyframes import OpenAICompatibleVLMRanker, triage_video
+from rbx_loom.observer import RuntimeObservation
 from rbx_loom.snapshots import diff_subtrees, load_snapshot, save_snapshot
 from rbx_loom.wiring import PreEditGate, scan_luau_dir
 
@@ -106,6 +107,34 @@ def main(argv: list[str] | None = None) -> int:
     p_bal.add_argument("--heldout-seeds", type=int, default=4, help="Held-out verification seeds.")
     p_bal.add_argument("--out", help="Optional output JSON report path.")
     p_bal.add_argument("--studio-name", help="Optional Studio window filter when spec uses sim_luau.")
+
+    p_ui = sub.add_parser(
+        "ui-audit",
+        help="Check world-to-HUD occlusion and multi-resolution UI layout.",
+    )
+    p_ui.add_argument(
+        "--obs", help="Path to RuntimeObservation JSON (if omitted, observes live Studio Play)."
+    )
+    p_ui.add_argument("--studio-name", help="Optional Studio window filter for live mode.")
+
+    p_resp = sub.add_parser(
+        "add-respawn", help="Wrap a compiled HTN JSON with respawn lifecycle & UI duplication checks."
+    )
+    p_resp.add_argument("--htn", required=True, help="Input compiled HTN JSON.")
+    p_resp.add_argument("--out", help="Output HTN JSON path.")
+    p_resp.add_argument("--wait", type=float, default=6.0, help="Seconds to wait for respawn (default 6.0).")
+
+    p_disc = sub.add_parser(
+        "discover", help="Run built-in Loop-1 sweep or LLM exploration against live Studio Play mode."
+    )
+    p_disc.add_argument("--objective", default="Exhaustive structural interactable and UI sweep")
+    p_disc.add_argument("--mode", default="sweep", choices=["sweep", "llm"])
+    p_disc.add_argument("--max-steps", type=int, default=16)
+    p_disc.add_argument("--with-respawn", action="store_true", help="Append respawn lifecycle checks.")
+    p_disc.add_argument("--out", help="Optional output HTN JSON path.")
+    p_disc.add_argument("--vlm-url", help="Optional OpenAI-compatible URL for llm mode.")
+    p_disc.add_argument("--vlm-model", default="gpt-4o-mini")
+    p_disc.add_argument("--studio-name", help="Optional Studio window filter.")
 
     args = parser.parse_args(argv)
 
@@ -262,6 +291,61 @@ def main(argv: list[str] | None = None) -> int:
             out_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         print(json.dumps(payload, indent=2))
         return 0
+
+    if args.command == "ui-audit":
+        if args.obs:
+            raw_obs = json.loads(Path(args.obs).read_text(encoding="utf-8"))
+            obs = RuntimeObservation.from_dict(raw_obs)
+        else:
+            from rbx_loom.observer import DiscoverySession
+            from rbx_loom.studio_bridge import connect_studio
+
+            with connect_studio(name_contains=args.studio_name) as agent:
+                state = agent.playtest.state()
+                started = not state.playing
+                if started:
+                    agent.playtest.start()
+                try:
+                    obs = DiscoverySession(agent, objective="UI audit").observe()
+                finally:
+                    if started:
+                        agent.playtest.stop()
+        out_ui = {
+            "ui_warnings": list(obs.ui_warnings),
+            "viewport_warnings": dict(obs.viewport_warnings),
+            "visible_gui_count": len(obs.visible_gui),
+            "interactables_count": len(obs.nearby_interactables),
+        }
+        print(json.dumps(out_ui, indent=2))
+        return 0 if (not obs.ui_warnings and not obs.viewport_warnings) else 1
+
+    if args.command == "add-respawn":
+        from rbx_loom.studio_bridge import load_htn
+
+        wrapped = with_respawn_lifecycle(load_htn(Path(args.htn)), wait_seconds=args.wait)
+        if args.out:
+            wrapped.save(Path(args.out))
+        print(json.dumps(wrapped.to_dict(), indent=2))
+        return 0
+
+    if args.command == "discover":
+        from rbx_loom.explorer import discover_objective
+        from rbx_loom.studio_bridge import connect_studio
+
+        with connect_studio(name_contains=args.studio_name) as agent:
+            disc = discover_objective(
+                agent,
+                objective=args.objective,
+                mode=args.mode,
+                max_steps=args.max_steps,
+                include_respawn=bool(args.with_respawn),
+                vlm_url=args.vlm_url,
+                vlm_model=args.vlm_model,
+            )
+        if args.out and disc.compiled_htn is not None:
+            disc.compiled_htn.save(Path(args.out))
+        print(json.dumps(disc.to_dict(), indent=2))
+        return 0 if (disc.trace and disc.trace.completed) else 1
 
     return 1
 

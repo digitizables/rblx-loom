@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from rbx_loom import __version__
 from rbx_loom.__main__ import main
 from rbx_loom.balancer import (
     SCOPE_NOTICE,
@@ -215,7 +216,7 @@ class TriageAndBalanceTests(unittest.TestCase):
                 manifest = PLUGIN.manifest()
             except ImportError:
                 return
-            self.assertEqual(manifest.version, "0.3.0")
+            self.assertEqual(manifest.version, __version__)
             bal_res = PLUGIN.invoke("balance_sweep", {"spec_file": str(spec_path), "budget": 6}, context=None)
             self.assertEqual(bal_res["schema"], "rbx-loom.balance/1")
             tri_res = PLUGIN.invoke(

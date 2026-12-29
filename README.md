@@ -15,7 +15,8 @@ See [docs/RFC-0001-architecture.md](docs/RFC-0001-architecture.md) for the full 
 ## Why RbxLoom?
 
 - **Pre-edit dependency coverage (`rbx_loom.wiring`):** Indexes `.luau` trees and live Studio scripts (`require()`, `RemoteEvent`/`RemoteFunction` traffic, `CollectionService` tags, `Attribute` keys), flags orphan tag/attribute/remote contracts, and enforces `PreEditGate` dependency checks before mutations.
-- **Zero-LLM regression checks (`rbx_loom.observer`, `rbx_loom.compiler`):** Loop 1 observes only player-visible runtime state in Play mode (`PlayerGui`, nearby `ProximityPrompt`s/`ClickDetector`s, `leaderstats`, and UI overlap/off-screen warnings—never server script source); Loop 2 compiles successful traces into deterministic `playtest(steps=...)` Hierarchical Task Networks (HTNs).
+- **Loop-1 Autonomous Explorer & Regression Compilation (`rbx_loom.explorer`, `rbx_loom.observer`, `rbx_loom.compiler`):** Loop 1 runs either a built-in zero-LLM `StructuralSweeper` across every reachable `ProximityPrompt`, `ClickDetector`, and clickable `GuiButton` or a black-box `OpenAICompatibleExplorerPolicy` (never server script source); Loop 2 compiles successful traces into deterministic `playtest(steps=...)` HTNs and can append automated respawn lifecycle (`with_respawn_lifecycle`) and Server→Client replication (`build_replication_probe`) checks.
+- **World-to-HUD Occlusion & Multi-Resolution UI Audits (`rbx_loom.observer`):** Projects on-screen 3D prompts/`BillboardGui`s via `WorldToViewportPoint` to detect HUD occlusion (`world_hud_occlusion`), plus checks button overlaps and viewport clipping across `desktop_1080p`, `laptop_720p`, and `mobile_landscape`.
 - **Selective invalidation & protected rollback (`rbx_loom.checkpoints`, `rbx_loom.snapshots`):** Content-hashes `.luau` files and `apply_instances`-compatible Studio subtrees, computes semantic `+added/-removed/~modified` diffs, selectively marks downstream DAG checkpoints stale, and automatically restores both files and live Studio instances if any protected passing checkpoint regresses during a repair trial.
 - **Keyframe bug triage & HTML reports (`rbx_loom.keyframes`, `rbx_loom.evidence`):** Extracts FFmpeg scene-change/I-frame keyframes from `video_capture` failures, ranks candidate frames via an OpenAI-compatible VLM endpoint (or deterministic byte-delta fallback) with category reliability notes (`arXiv:2508.04895v1`), and renders standalone HTML dashboards.
 - **Bounded rule-parameter sweeps (`rbx_loom.balancer`):** Runs stratified + surrogate-guided sweeps with adaptive replicate allocation and held-out seed verification over isolated JSON or Edit-VM Luau rule specs (`arXiv:2602.06232v2` scope—explicitly bounded away from real-time 3D physics).
@@ -49,6 +50,8 @@ python -m pip install -e ..\rbx-mcp-server -e ..\rbx-mcp-server\plugins\host
 | `rbx-loom context --project DIR --target SCRIPT` | Print the pre-edit dependency bundle for a target script |
 | `rbx-loom gate --project DIR --target SCRIPT --observed A B` | Exit `0` only if all required dependencies of `SCRIPT` were observed |
 | `rbx-loom compile --trace TRACE.json --out OUT.htn.json` | Compile a Loop-1 discovery trace into deterministic `playtest(steps=...)` JSON |
+| `rbx-loom add-respawn --htn IN.htn.json --out OUT.htn.json` | Wrap a compiled HTN with respawn recovery and non-duplicated `ScreenGui` probes |
+| `rbx-loom ui-audit --obs OBS.json` | Check world-to-HUD occlusion and multi-resolution UI layout (omit `--obs` for live Studio) |
 | `rbx-loom diff --before A.json --after B.json` | Compute semantic `+added / -removed / ~modified` diff between two subtree snapshots |
 | `rbx-loom status --state .rbx-loom/state.json` | Inspect checkpoint DAG status, ready checks, and repair trials |
 | `rbx-loom invalidate --state .rbx-loom/state.json --project DIR` | Selectively mark affected checkpoints and downstream dependents `stale` |
@@ -61,6 +64,7 @@ python -m pip install -e ..\rbx-mcp-server -e ..\rbx-mcp-server\plugins\host
 | Command | Purpose |
 | --- | --- |
 | `rbx-loom snapshot --root Workspace.Shop --out snap.json` | Capture an `apply_instances`-compatible snapshot of a live Studio subtree |
+| `rbx-loom discover --mode sweep\|llm [--with-respawn] --out OUT.htn.json` | Run built-in Loop-1 interactable/UI sweep or LLM explorer in Play mode and compile an HTN |
 | `rbx-loom run --state .rbx-loom/state.json [--project DIR] [--report-out report.html]` | Execute ready or `--checkpoint ID` compiled HTNs against open Studio |
 
 ## Use it from Python
@@ -94,10 +98,10 @@ with connect_studio() as agent:
 
 ## Use it as an RbxMCP plugin
 
-When `rbx-loom` is installed alongside `rbx-mcp-server` and `roblox_studio_plugin_host`, `rbx-mcp-server mcp --tools core,plugins` automatically discovers and exposes 9 `plugin_loom_*` tools:
+When `rbx-loom` is installed alongside `rbx-mcp-server` and `roblox_studio_plugin_host`, `rbx-mcp-server mcp --tools core,plugins` automatically discovers and exposes 12 `plugin_loom_*` tools:
 
-- **Read-only (`mutates_place=False`):** `plugin_loom_scan`, `plugin_loom_context`, `plugin_loom_gate`, `plugin_loom_diff_snapshots`, `plugin_loom_compile_trace`, `plugin_loom_trial_status`, `plugin_loom_triage_video`, `plugin_loom_balance_sweep`
-- **Playtest execution (`mutates_place=True`, confirmation-gated):** `plugin_loom_verify`
+- **Read-only (`mutates_place=False`):** `plugin_loom_scan`, `plugin_loom_context`, `plugin_loom_gate`, `plugin_loom_diff_snapshots`, `plugin_loom_compile_trace`, `plugin_loom_trial_status`, `plugin_loom_triage_video`, `plugin_loom_balance_sweep`, `plugin_loom_ui_audit`, `plugin_loom_add_respawn`
+- **Playtest execution (`mutates_place=True`, confirmation-gated):** `plugin_loom_verify`, `plugin_loom_discover`
 
 ## Tests & checks
 

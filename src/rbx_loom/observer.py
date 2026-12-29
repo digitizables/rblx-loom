@@ -1,21 +1,25 @@
 """Black-box runtime observer & Loop-1 discovery session (Buddy, arXiv:2611.31570v1).
 
 Observes only what a player can perceive in Play mode (local character state,
-visible PlayerGui elements, UI layout warnings, and nearby interactables such as
-ProximityPrompts and ClickDetectors) without reading ServerScriptService source.
+visible PlayerGui elements, world-to-HUD occlusion, multi-resolution UI checks,
+and nearby interactables) without reading ServerScriptService source.
 """
 
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from rbx_loom.compiler import CompiledHTN, DiscoveryTrace, TraceStep, compile_trace_to_htn
 
-_SAFE_ROOT_RE = re.compile(r"^[A-Za-z0-9_. ]+$")
+DEFAULT_VIEWPORTS: tuple[tuple[str, int, int], ...] = (
+    ("desktop_1080p", 1920, 1080),
+    ("laptop_720p", 1280, 720),
+    ("mobile_landscape", 844, 390),
+)
 
 
 @dataclass
@@ -28,15 +32,21 @@ class RuntimeObservation:
     visible_gui: list[dict[str, Any]] = field(default_factory=list)
     nearby_interactables: list[dict[str, Any]] = field(default_factory=list)
     ui_warnings: list[str] = field(default_factory=list)
+    viewport_size: list[float] | None = None
+    viewport_warnings: dict[str, list[str]] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> RuntimeObservation:
         visible_gui = [item for item in (payload.get("visible_gui") or []) if isinstance(item, dict)]
-        ui_warnings = detect_ui_warnings(visible_gui)
+        interactables = [
+            item for item in (payload.get("nearby_interactables") or []) if isinstance(item, dict)
+        ]
+        ui_warnings = detect_ui_warnings(visible_gui, interactables=interactables)
         for extra in payload.get("ui_warnings") or []:
             if str(extra) not in ui_warnings:
                 ui_warnings.append(str(extra))
+        vp_warnings = audit_ui_resolutions(visible_gui)
         return cls(
             character_position=payload.get("character_position"),
             health=payload.get("health"),
@@ -44,18 +54,23 @@ class RuntimeObservation:
             leaderstats=dict(payload.get("leaderstats") or {}),
             player_attributes=dict(payload.get("player_attributes") or {}),
             visible_gui=visible_gui,
-            nearby_interactables=[
-                item for item in (payload.get("nearby_interactables") or []) if isinstance(item, dict)
-            ],
+            nearby_interactables=interactables,
             ui_warnings=ui_warnings,
+            viewport_size=payload.get("viewport_size"),
+            viewport_warnings=vp_warnings,
             raw=dict(payload),
         )
 
 
-def detect_ui_warnings(visible_gui: list[dict[str, Any]]) -> list[str]:
-    """Flag off-screen, zero-size, or overlapping clickable UI elements (CEGame-Bench)."""
+def detect_ui_warnings(
+    visible_gui: list[dict[str, Any]],
+    *,
+    interactables: list[dict[str, Any]] | None = None,
+) -> list[str]:
+    """Flag off-screen, zero-size, overlapping buttons, and world-to-HUD occlusions."""
     warnings: list[str] = []
     buttons: list[dict[str, Any]] = []
+    occluders: list[dict[str, Any]] = []
     for item in visible_gui:
         path = str(item.get("path") or item.get("name") or "<gui>")
         if item.get("zero_size"):
@@ -64,29 +79,117 @@ def detect_ui_warnings(visible_gui: list[dict[str, Any]]) -> list[str]:
             warnings.append(f"off_screen: {path}")
         if item.get("clickable") and not item.get("zero_size"):
             buttons.append(item)
+            occluders.append(item)
+        elif not item.get("zero_size") and float(item.get("bg_transparency", 1.0)) < 0.9:
+            occluders.append(item)
 
-    # Check pairwise overlap among visible clickable buttons (excluding ancestor/descendant pairs).
+    # Pairwise overlap among visible clickable buttons (excluding ancestor/descendant pairs).
     for i, a in enumerate(buttons):
-        ap_a = a.get("abs_position")
-        as_a = a.get("abs_size")
+        rect_a = _item_rect(a)
         path_a = str(a.get("path") or "")
-        if not (isinstance(ap_a, list) and len(ap_a) == 2 and isinstance(as_a, list) and len(as_a) == 2):
+        if rect_a is None:
             continue
-        ax1, ay1 = float(ap_a[0]), float(ap_a[1])
-        ax2, ay2 = ax1 + float(as_a[0]), ay1 + float(as_a[1])
+        ax1, ay1, ax2, ay2 = rect_a
         for b in buttons[i + 1 :]:
             path_b = str(b.get("path") or "")
-            if path_a and path_b and (path_b.startswith(path_a + ".") or path_a.startswith(path_b + ".")):
+            if _is_ancestor_or_descendant(path_a, path_b):
                 continue
-            ap_b = b.get("abs_position")
-            as_b = b.get("abs_size")
-            if not (isinstance(ap_b, list) and len(ap_b) == 2 and isinstance(as_b, list) and len(as_b) == 2):
+            rect_b = _item_rect(b)
+            if rect_b is None:
                 continue
-            bx1, by1 = float(ap_b[0]), float(ap_b[1])
-            bx2, by2 = bx1 + float(as_b[0]), by1 + float(as_b[1])
+            bx1, by1, bx2, by2 = rect_b
             if ax1 < bx2 and ax2 > bx1 and ay1 < by2 and ay2 > by1:
                 warnings.append(f"button_overlap: {path_a} overlaps {path_b}")
+
+    # World-to-HUD occlusion (CEGame-Bench Relay Foundry pattern): on-screen world prompts/signs
+    # covered by clickable or semi-opaque HUD panels.
+    for world_item in interactables or []:
+        if not world_item.get("on_screen"):
+            continue
+        sp = world_item.get("screen_pos")
+        if not (isinstance(sp, list) and len(sp) == 2):
+            continue
+        sx, sy = float(sp[0]), float(sp[1])
+        world_path = str(world_item.get("path") or world_item.get("kind") or "<world>")
+        for gui in occluders:
+            rect = _item_rect(gui)
+            if rect is None:
+                continue
+            gx1, gy1, gx2, gy2 = rect
+            if gx1 <= sx <= gx2 and gy1 <= sy <= gy2:
+                gui_path = str(gui.get("path") or gui.get("name") or "<gui>")
+                warnings.append(f"world_hud_occlusion: {world_path} occluded by {gui_path}")
     return warnings
+
+
+def audit_ui_resolutions(
+    visible_gui: list[dict[str, Any]],
+    *,
+    viewports: tuple[tuple[str, int, int], ...] = DEFAULT_VIEWPORTS,
+) -> dict[str, list[str]]:
+    """Project UDim2 / screen rects across target viewports and flag clipping or button overlaps."""
+    report: dict[str, list[str]] = {}
+    for label, vp_w, vp_h in viewports:
+        issues: list[str] = []
+        projected_buttons: list[tuple[str, tuple[float, float, float, float]]] = []
+        for item in visible_gui:
+            path = str(item.get("path") or item.get("name") or "<gui>")
+            rect = _project_rect_for_viewport(item, vp_w, vp_h)
+            if rect is None:
+                continue
+            x1, y1, x2, y2 = rect
+            if x1 < 0 or y1 < 0 or x2 > vp_w or y2 > vp_h:
+                issues.append(f"viewport_clip[{label}]: {path}")
+            if item.get("clickable") and not item.get("zero_size"):
+                projected_buttons.append((path, rect))
+        for i, (path_a, (ax1, ay1, ax2, ay2)) in enumerate(projected_buttons):
+            for path_b, (bx1, by1, bx2, by2) in projected_buttons[i + 1 :]:
+                if _is_ancestor_or_descendant(path_a, path_b):
+                    continue
+                if ax1 < bx2 and ax2 > bx1 and ay1 < by2 and ay2 > by1:
+                    issues.append(f"viewport_overlap[{label}]: {path_a} overlaps {path_b}")
+        if issues:
+            report[label] = issues
+    return report
+
+
+def _item_rect(item: dict[str, Any]) -> tuple[float, float, float, float] | None:
+    ap = item.get("abs_position")
+    as_ = item.get("abs_size")
+    if not (isinstance(ap, list) and len(ap) == 2 and isinstance(as_, list) and len(as_) == 2):
+        return None
+    x1, y1 = float(ap[0]), float(ap[1])
+    return (x1, y1, x1 + float(as_[0]), y1 + float(as_[1]))
+
+
+def _project_rect_for_viewport(
+    item: dict[str, Any], vp_w: int, vp_h: int
+) -> tuple[float, float, float, float] | None:
+    upos = item.get("udim_pos")
+    usize = item.get("udim_size")
+    # Only project top-level ScreenGui children (or elements with explicit scale/offset) reliably via UDim2;
+    # otherwise fall back to current AbsolutePosition/AbsoluteSize against the target viewport.
+    if (
+        item.get("top_level_in_screen")
+        and isinstance(upos, list)
+        and len(upos) == 4
+        and isinstance(usize, list)
+        and len(usize) == 4
+    ):
+        x = float(upos[0]) * vp_w + float(upos[1])
+        y = float(upos[2]) * vp_h + float(upos[3])
+        w = float(usize[0]) * vp_w + float(usize[1])
+        h = float(usize[2]) * vp_h + float(usize[3])
+        anchor = item.get("anchor_point")
+        if isinstance(anchor, list) and len(anchor) == 2:
+            x -= float(anchor[0]) * w
+            y -= float(anchor[1]) * h
+        return (x, y, x + w, y + h)
+    return _item_rect(item)
+
+
+def _is_ancestor_or_descendant(path_a: str, path_b: str) -> bool:
+    return bool(path_a and path_b and (path_b.startswith(path_a + ".") or path_a.startswith(path_b + ".")))
 
 
 def observe_runtime_luau(*, radius: float = 80.0, max_items: int = 30) -> str:
@@ -125,24 +228,44 @@ if ls then
         end
     end
 end
+local cam = workspace.CurrentCamera
+local vpSize = nil
+if cam then
+    local vs = cam.ViewportSize
+    vpSize = {{ round3(vs.X), round3(vs.Y) }}
+end
 local visibleGui = {{}}
 local pg = player:FindFirstChildOfClass("PlayerGui")
 if pg then
     for _, sg in ipairs(pg:GetChildren()) do
-        if sg:IsA("ScreenGui") and sg.Enabled then
+        if sg:IsA("ScreenGui") and sg.Enabled and sg.Name ~= "ProximityPrompts" then
             local vp = sg.AbsoluteSize
             for _, desc in ipairs(sg:GetDescendants()) do
                 if desc:IsA("GuiObject") and desc.Visible and #visibleGui < {int(max_items)} then
                     local ap = desc.AbsolutePosition
                     local as = desc.AbsoluteSize
                     local clickable = desc:IsA("GuiButton")
+                    local up = desc.Position
+                    local us = desc.Size
+                    local anc = desc.AnchorPoint
                     local entry = {{
                         path = desc:GetFullName(),
                         name = desc.Name,
                         className = desc.ClassName,
                         clickable = clickable,
+                        top_level_in_screen = (desc.Parent == sg),
+                        bg_transparency = round3(desc.BackgroundTransparency),
                         abs_position = {{ round3(ap.X), round3(ap.Y) }},
                         abs_size = {{ round3(as.X), round3(as.Y) }},
+                        udim_pos = {{
+                            round3(up.X.Scale), math.round(up.X.Offset),
+                            round3(up.Y.Scale), math.round(up.Y.Offset),
+                        }},
+                        udim_size = {{
+                            round3(us.X.Scale), math.round(us.X.Offset),
+                            round3(us.Y.Scale), math.round(us.Y.Offset),
+                        }},
+                        anchor_point = {{ round3(anc.X), round3(anc.Y) }},
                         zero_size = (as.X <= 0 or as.Y <= 0),
                     }}
                     if vp.X > 0 and vp.Y > 0 then
@@ -154,7 +277,8 @@ if pg then
                         entry.text = string.sub(desc.Text, 1, 120)
                     end
                     local hasText = entry.text and entry.text ~= ""
-                    if clickable or hasText or entry.zero_size or entry.off_screen then
+                    local opaque = desc.BackgroundTransparency < 0.9
+                    if clickable or hasText or opaque or entry.zero_size or entry.off_screen then
                         table.insert(visibleGui, entry)
                     end
                 end
@@ -184,6 +308,14 @@ for _, desc in ipairs(workspace:GetDescendants()) do
         local p = desc.Parent
         if p and p:IsA("BasePart") then pos = p.Position end
         extra.max_distance = desc.MaxActivationDistance
+    elseif desc:IsA("BillboardGui") and desc.Enabled then
+        kind = "BillboardGui"
+        local ad = desc.Adornee or desc.Parent
+        if ad and ad:IsA("BasePart") then
+            pos = ad.Position
+        elseif ad and ad:IsA("Attachment") then
+            pos = ad.WorldPosition
+        end
     elseif desc:IsA("SpawnLocation") then
         kind = "SpawnLocation"
         pos = desc.Position
@@ -195,6 +327,11 @@ for _, desc in ipairs(workspace:GetDescendants()) do
             extra.path = desc:GetFullName()
             extra.distance = round3(dist)
             extra.position = {{ round3(pos.X), round3(pos.Y), round3(pos.Z) }}
+            if cam then
+                local sp, onScr = cam:WorldToViewportPoint(pos)
+                extra.screen_pos = {{ round3(sp.X), round3(sp.Y) }}
+                extra.on_screen = onScr
+            end
             table.insert(interactables, extra)
         end
     end
@@ -208,6 +345,7 @@ return HttpService:JSONEncode({{
     character_position = charPos,
     health = hum and round3(hum.Health) or nil,
     max_health = hum and round3(hum.MaxHealth) or nil,
+    viewport_size = vpSize,
     leaderstats = leaderstats,
     player_attributes = player:GetAttributes(),
     visible_gui = visibleGui,
@@ -351,8 +489,6 @@ def save_trace(trace: DiscoveryTrace, path: Any) -> None:
             for s in trace.steps
         ],
     }
-    from pathlib import Path
-
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=2), encoding="utf-8")

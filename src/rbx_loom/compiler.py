@@ -139,3 +139,97 @@ def compile_trace_to_htn(trace: DiscoveryTrace) -> CompiledHTN:
         tasks=tasks,
         playtest_steps=playtest_steps,
     )
+
+
+def with_respawn_lifecycle(
+    htn: CompiledHTN,
+    *,
+    wait_seconds: float = 6.0,
+    check_gui_non_duplicated: bool = True,
+) -> CompiledHTN:
+    """Append a respawn lifecycle task to verify character recovery and non-duplicated UI."""
+    if wait_seconds <= 0:
+        raise ValueError("wait_seconds must be positive")
+
+    kill_code = (
+        'local p = game:GetService("Players"):GetPlayers()[1] '
+        "if p and p.Character then "
+        'local h = p.Character:FindFirstChildOfClass("Humanoid") '
+        "if h then h.Health = 0 end "
+        "end"
+    )
+    alive_expr = (
+        "(function() "
+        'local p = game:GetService("Players").LocalPlayer '
+        "local h = p and p.Character and p.Character:FindFirstChildOfClass('Humanoid') "
+        "return h ~= nil and h.Health > 0 "
+        "end)()"
+    )
+    respawn_steps: list[dict[str, Any]] = [
+        {"action": "luau", "code": kill_code, "datamodel": "Server", "allow_unyielding": True},
+        {"action": "wait", "seconds": round(float(wait_seconds), 3)},
+        {
+            "action": "probe",
+            "id": "respawn_alive",
+            "expression": alive_expr,
+            "datamodel": "Client",
+            "equals": True,
+        },
+    ]
+    if check_gui_non_duplicated:
+        no_dup_expr = (
+            "(function() "
+            'local pg = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui") '
+            "if not pg then return true end "
+            "local seen = {} "
+            "for _, g in ipairs(pg:GetChildren()) do "
+            "if seen[g.Name] then return false end "
+            "seen[g.Name] = true "
+            "end "
+            "return true "
+            "end)()"
+        )
+        respawn_steps.append({
+            "action": "probe",
+            "id": "no_duplicate_screengui",
+            "expression": no_dup_expr,
+            "datamodel": "Client",
+            "equals": True,
+        })
+
+    return CompiledHTN(
+        schema=htn.schema,
+        objective=f"{htn.objective} (+ respawn lifecycle)",
+        dependencies=list(htn.dependencies),
+        tasks=[*htn.tasks, {"name": "respawn_lifecycle", "steps": respawn_steps}],
+        playtest_steps=[*htn.playtest_steps, *respawn_steps],
+    )
+
+
+def build_replication_probe(
+    *,
+    probe_id: str,
+    client_expression: str,
+    expected: Any,
+    server_luau: str | None = None,
+    wait_seconds: float = 0.5,
+) -> list[dict[str, Any]]:
+    """Build deterministic Server->Client replication verification steps."""
+    steps: list[dict[str, Any]] = []
+    if server_luau:
+        steps.append({
+            "action": "luau",
+            "code": server_luau,
+            "datamodel": "Server",
+            "allow_unyielding": True,
+        })
+    if wait_seconds > 0:
+        steps.append({"action": "wait", "seconds": round(float(wait_seconds), 3)})
+    steps.append({
+        "action": "probe",
+        "id": probe_id,
+        "expression": client_expression,
+        "datamodel": "Client",
+        "equals": expected,
+    })
+    return steps
