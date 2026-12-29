@@ -1,8 +1,9 @@
-# RFC-0001: `rbx-loom` — Dependency-Wired, HTN-Compiled, Rollback-Guarded Engineering for Roblox Studio
+# RFC-0001: RbxLoom — Dependency-Wired, HTN-Compiled, Rollback-Guarded Engineering for Roblox Studio
 
 - **Status:** Draft v0.1 (Initial Scaffold)
 - **Author:** Paul Beck
-- **Companion driver:** [`rbx-mcp-server`](../../rbx-mcp-server)
+- **Package / CLI:** `rbx-loom`
+- **Companion driver:** [RbxMCP](../../rbx-mcp-server) (`rbx-mcp-server`)
 
 ## 1. Motivation & Empirical Grounding
 
@@ -20,7 +21,7 @@ General coding harnesses (Claude Code, Codex, Hermes) handle file edits and Git 
 
 ## 2. System Architecture
 
-`rbx-loom` is structured into four decoupled layers that run standalone offline and integrate optionally with `rbx-mcp-server` via `RobloxStudio.connect()` or the `rbx_mcp_server.plugins` entry point:
+RbxLoom (`rbx-loom`) is structured into four decoupled layers that run standalone offline and integrate optionally with `rbx-mcp-server` via `RobloxStudio.connect()` or the `rbx_mcp_server.plugins` entry point:
 
 ```
   Rojo / .luau tree ──┐
