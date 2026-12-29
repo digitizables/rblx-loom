@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rbx-loom"
+version = "0.1.0"
+description = "Dependency-wired, HTN-compiled, rollback-guarded engineering engine for Roblox Studio."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Paul Beck" }]
+keywords = ["roblox", "roblox-studio", "luau", "testing", "verification", "mcp", "rbx-mcp-server"]
+dependencies = []
+
+[project.optional-dependencies]
+studio = ["rbx-mcp-server>=0.2.0"]
+dev = ["ruff>=0.8", "mypy>=1.11"]
+
+[project.scripts]
+rbx-loom = "rbx_loom.__main__:main"
+
+[project.entry-points."rbx_mcp_server.plugins"]
+loom = "rbx_loom.plugin:PLUGIN"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+rbx_loom = ["py.typed"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
