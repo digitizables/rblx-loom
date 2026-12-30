@@ -1,9 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/rblxloom-logo.svg">
-    <source media="(prefers-color-scheme: light)" srcset="assets/rblxloom-logo-light.svg">
-    <img alt="RblxLoom" src="assets/rblxloom-logo-light.svg" height="64">
-  </picture>
+  <img alt="RblxLoom" src="assets/rblxloom-logo.svg" height="68">
 </p>
 <p align="center">
   <img alt="Pre-Edit Dependency Gate" src="assets/tag-dependency-gate.svg" height="28">
